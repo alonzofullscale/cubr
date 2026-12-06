@@ -12,7 +12,6 @@ import {
   type AirHand,
   type AirState,
   type FistState,
-  type Trick,
 } from './airMath';
 import {
   INITIAL_HANDS,
@@ -119,9 +118,6 @@ function releasePointer() {
     { type: 'up', grip: 'fist', hand: 'left' },
   );
 }
-
-/** The hand that makes each finger trick. */
-const TRICK_HAND: Record<Trick, HandId> = { R: 'right', "R'": 'right', U: 'right', L: 'left', "L'": 'left', "U'": 'left' };
 
 /** One Euro filters for a hand on screen: its 21 real-3D points and where its palm is. */
 class HandFilter {
@@ -280,8 +276,10 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           } else {
             const step = stepAir(air, slots, s, aspect);
             air = step.state;
-            handInput.tricks.push(...step.tricks);
-            for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
+            for (const { trick, hand } of step.tricks) {
+              handInput.tricks.push(trick);
+              handInput.trickAt[hand] = now;
+            }
             handInput.holding = step.holding;
             handInput.air = step.meters;
           }

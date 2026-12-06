@@ -30,7 +30,7 @@ function statusText(status: HandStatus, hands: number, rotateHand: HandId, mode:
     case 'rotating':
       return 'Rotating the cube. Open your hand to let go.';
     case 'holding':
-      return 'Holding. Roll a wrist or flick an index finger to turn a layer; make a fist to reposition.';
+      return 'Holding. Roll a wrist, or flick an index finger sideways or up and down, to turn a layer. Make a fist to reposition.';
     case 'error':
       return '';
   }
@@ -47,6 +47,7 @@ export function HandControlToggle() {
     ['R / R′', 'Roll your right wrist: fingers away from you for R, toward you for R′.'],
     ['L / L′', 'Roll your left wrist: fingers toward you for L, away from you for L′.'],
     ['U / U′', 'Flick your right index finger to the left for U, your left index to the right for U′.'],
+    ['M / M′', 'Flick either index finger down for M, up for M′: the middle layer between your hands.'],
     ['Any face', 'Tricks turn whatever face is on that side of the screen, so turn the cube to reach the others.'],
   ] as const;
   const pointerTips = [

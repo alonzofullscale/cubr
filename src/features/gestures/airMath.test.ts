@@ -51,6 +51,8 @@ interface Pose {
   turn?: Matrix4;
   /** Index fingertip moved across by this many hand sizes (in user space x). */
   indexShift?: number;
+  /** Index fingertip moved up by this many hand sizes (in user space y). */
+  indexLift?: number;
   /** How much of the true depth the image points keep (the camera's depth is rough and flat). */
   imageDepth?: number;
 }
@@ -64,14 +66,17 @@ const METERS = 0.09;
  * `turn` rotates the hand about its wrist. Returns the camera's two views of it: image
  * points (the inverse of `toUser`) and world points in meters (the inverse of `worldToUser`).
  */
-function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0, imageDepth = 1 }: Pose = {}): AirHand {
+function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0, indexLift = 0, imageDepth = 1 }: Pose = {}): AirHand {
   const mirror = side === 'left' ? -1 : 1;
   // Palm forward → palm facing the other hand.
   const face = new Matrix4().makeRotationY(deg(side === 'right' ? 90 : -90));
   const wrist = new Vector3(...(at ?? [side === 'right' ? 0.35 : -0.35, -0.1, 0]));
   const shape = RIGHT_HAND.map(([x, y, z], i) => {
     const v = new Vector3(x * mirror, y, z).applyMatrix4(face).applyMatrix4(turn);
-    if (i === 8) v.x += indexShift;
+    if (i === 8) {
+      v.x += indexShift;
+      v.y += indexLift;
+    }
     return v;
   });
   return {
@@ -93,7 +98,7 @@ function play(frames: Record<Side, AirHand | null>[], start: AirState = INITIAL_
   frames.forEach((hands, i) => {
     last = stepAir(state, hands, i / 30, ASPECT);
     state = last.state;
-    tricks.push(...last.tricks);
+    tricks.push(...last.tricks.map((x) => x.trick));
   });
   return { tricks, last, state };
 }
@@ -194,6 +199,20 @@ describe('finger tricks', () => {
     expect(play([...hold(), pair({ indexShift: 0.5 })]).tricks).toEqual(["U'"]);
   });
 
+  it('either index flicking up is M′, down is M', () => {
+    expect(play([...hold(), pair({}, { indexLift: 0.5 })]).tricks).toEqual(["M'"]);
+    expect(play([...hold(), pair({ indexLift: -0.5 })]).tricks).toEqual(['M']);
+  });
+
+  it('a diagonal flick is neither U nor M', () => {
+    expect(play([...hold(), pair({}, { indexShift: -0.4, indexLift: 0.4 })]).tricks).toEqual([]);
+  });
+
+  it('says which hand made each turn', () => {
+    const r = play([...hold(), pair({ indexLift: -0.5 })]);
+    expect(r.last.tricks).toEqual([{ trick: 'M', hand: 'left' }]);
+  });
+
   it('a finger moving the other way, or slowly, does nothing', () => {
     expect(play([...hold(), pair({}, { indexShift: 0.5 })]).tricks).toEqual([]);
     // 0.6 hand sizes a second: a drift, not a flick.
@@ -221,18 +240,20 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const VIEWS = AXES.flatMap((right) => AXES.filter((up) => dot(right, up) === 0).map((up) => [right, up] as const));
 
 /** Each trick in screen terms: the layer on `side`, turned `quarters` about the screen direction `about`. */
-const PHYSICAL: Record<Trick, { side: 'right' | 'left' | 'up'; about: 'right' | 'up'; quarters: number }> = {
+const PHYSICAL: Record<Trick, { side: 'right' | 'left' | 'up' | 'middle'; about: 'right' | 'up'; quarters: number }> = {
   R: { side: 'right', about: 'right', quarters: -1 }, // front of the right layer goes up
   "R'": { side: 'right', about: 'right', quarters: 1 },
   L: { side: 'left', about: 'right', quarters: 1 }, // front of the left layer goes down
   "L'": { side: 'left', about: 'right', quarters: -1 },
   U: { side: 'up', about: 'up', quarters: -1 }, // front of the top layer goes left
   "U'": { side: 'up', about: 'up', quarters: 1 },
+  M: { side: 'middle', about: 'right', quarters: 1 }, // front of the middle layer goes down
+  "M'": { side: 'middle', about: 'right', quarters: -1 },
 };
 
 describe('trickMove', () => {
   it('makes the named move when the cube is seen from the front', () => {
-    for (const trick of ['R', "R'", 'L', "L'", 'U', "U'"] as const) {
+    for (const trick of ['R', "R'", 'L', "L'", 'U', "U'", 'M', "M'"] as const) {
       expect(formatMove(trickMove(trick, [1, 0, 0], [0, 1, 0]))).toBe(trick);
     }
   });
@@ -242,6 +263,8 @@ describe('trickMove', () => {
     expect(formatMove(trickMove('R', [0, 0, 1], [0, 1, 0]))).toBe('F');
     // Tipped toward you (x): the old front is on top.
     expect(formatMove(trickMove('U', [1, 0, 0], [0, 0, 1]))).toBe('F');
+    // Turned a quarter to the left, the middle layer between the hands is S.
+    expect(trickMove('M', [0, 0, 1], [0, 1, 0]).face).toBe('S');
   });
 
   it('matches the physical turn in all 24 orientations', () => {
@@ -250,9 +273,15 @@ describe('trickMove', () => {
         const { side, about, quarters } = PHYSICAL[trick];
         const move = trickMove(trick, right, up);
         const { axis, layer } = LAYERS[move.face];
-        const sideDir = side === 'right' ? right : side === 'left' ? right.map((v) => -v) : up;
-        // The layer on that side of the screen...
-        expect(sideDir[axis] * layer).toBe(1);
+        if (side === 'middle') {
+          // The middle layer between the screen's left and right...
+          expect(layer).toBe(0);
+          expect(right[axis]).not.toBe(0);
+        } else {
+          const sideDir = side === 'right' ? right : side === 'left' ? right.map((v) => -v) : up;
+          // The layer on that side of the screen...
+          expect(sideDir[axis] * layer).toBe(1);
+        }
         // ...turned the same way: compare where a point goes under each rotation.
         const aboutDir = new Vector3(...(about === 'right' ? right : up));
         const probe = new Vector3(0.3, 0.5, 0.7);

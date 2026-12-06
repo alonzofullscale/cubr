@@ -160,6 +160,23 @@ movement swung the cube most of the way round, and the shake at rest moved it to
   fist held still keeps the cube still. Both live in `createOrbitFilter`, used by both modes' fists.
 - The fist's position is smoothed harder than a pointer (One Euro, min cutoff 0.6 Hz, beta 3).
 
+### Middle layers in the air (added 2026-12-06)
+
+Feedback: no way to turn a middle layer in Air cube. Real cubers use the ring finger for M, but it
+moves with its neighbours and a webcam cannot separate it, so the gesture is an index flick up or
+down, either hand:
+
+| Trick | What the finger does | Move from the front |
+|---|---|---|
+| Index flicks down | middle layer's front goes down | M |
+| Index flicks up | middle layer's front goes up | M' |
+
+- The same 0.25 hand sizes within 0.2 s as the U flick. A flick must point 1.2× more up/down than
+  sideways to be M, and 1.2× more sideways to be U, so a diagonal flick does nothing.
+- It turns the middle layer between the screen's left and right: after repositioning, that is E or
+  S. Checked physically in all 24 orientations like the other tricks.
+- Each turn now carries the hand that made it, so the right on-screen hand flashes.
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach
