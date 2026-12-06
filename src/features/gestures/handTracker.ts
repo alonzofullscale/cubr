@@ -1,8 +1,8 @@
 import type { Landmark } from './gestureMath';
 
 export interface HandTracker {
-  /** Landmarks of the first hand in this video frame, or null. */
-  detect(video: HTMLVideoElement, timestampMs: number): Landmark[] | null;
+  /** Landmarks of every hand in this video frame (up to two). */
+  detect(video: HTMLVideoElement, timestampMs: number): Landmark[][];
   close(): void;
 }
 
@@ -46,7 +46,7 @@ export async function createHandTracker(onProgress: (fraction: number) => void):
     HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetBuffer: model, delegate },
       runningMode: 'VIDEO',
-      numHands: 1,
+      numHands: 2,
       minHandDetectionConfidence: 0.6,
       minHandPresenceConfidence: 0.6,
       minTrackingConfidence: 0.5,
@@ -61,7 +61,7 @@ export async function createHandTracker(onProgress: (fraction: number) => void):
 
   return {
     detect(video, timestampMs) {
-      return landmarker.detectForVideo(video, timestampMs).landmarks[0] ?? null;
+      return landmarker.detectForVideo(video, timestampMs).landmarks;
     },
     close: () => landmarker.close(),
   };

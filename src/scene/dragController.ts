@@ -14,7 +14,16 @@ export interface DragControllerOptions {
   onMove: (move: Move) => void;
   /** Called with pixel deltas while a grab on empty space moves. */
   onOrbit?: (dx: number, dy: number) => void;
+  /** Pixels to travel before the first turn. Default DRAG_THRESHOLD. */
+  threshold?: number;
+  /** A grab this close to the cube (pixels) takes the nearest sticker. Default 0: exact. */
+  snapRadius?: number;
+  /** If set, each further travel of this many pixels in the same grab turns again. */
+  repeatDistance?: number;
 }
+
+// Directions searched when snapping: 8 around the point.
+const SNAP_DIRECTIONS = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
 
 export type Grab = 'cube' | 'space';
 
@@ -29,12 +38,28 @@ export interface DragController {
 
 /**
  * Turns "down / move / up at a screen point" into layer turns or orbiting, whatever
- * the points come from (mouse, touch or a tracked hand). A grab turns at most one layer.
+ * the points come from (mouse, touch or a tracked hand). By default a grab turns one layer
+ * once; `repeatDistance` lets it keep turning.
  */
 export function createDragController(opts: DragControllerOptions): DragController {
   const raycaster = new Raycaster();
+  const threshold = opts.threshold ?? DRAG_THRESHOLD;
+  const snapRadius = opts.snapRadius ?? 0;
   let cube: (Drag & { done: boolean }) | null = null;
   let space: { x: number; y: number } | null = null;
+
+  /** The sticker at (x, y), or with snapping the nearest one within the snap radius. */
+  function pickNear(x: number, y: number) {
+    const exact = pick(x, y);
+    if (exact || !snapRadius) return exact;
+    for (let r = snapRadius / 3; r <= snapRadius + 0.01; r += snapRadius / 3) {
+      for (const [dx, dy] of SNAP_DIRECTIONS) {
+        const hit = pick(x + dx * r, y + dy * r);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
 
   function pick(x: number, y: number) {
     const root = opts.cubies();
@@ -53,7 +78,7 @@ export function createDragController(opts: DragControllerOptions): DragControlle
   return {
     down(x, y) {
       this.up();
-      const hit = pick(x, y);
+      const hit = pickNear(x, y);
       if (hit) {
         cube = { pointerId: 0, x, y, ...hit, done: false };
         return 'cube';
@@ -68,11 +93,15 @@ export function createDragController(opts: DragControllerOptions): DragControlle
         space = { x, y };
         return;
       }
-      if (!cube || cube.done) return;
+      if (!cube || (cube.done && !opts.repeatDistance)) return;
       const delta = new Vector2(x - cube.x, y - cube.y);
-      if (delta.length() < DRAG_THRESHOLD) return;
+      if (delta.length() < (cube.done ? opts.repeatDistance! : threshold)) return;
       const { width, height } = opts.size();
       cube.done = true;
+      // Re-anchor here; the grabbed face stays the same, so moving on repeats the turn
+      // and moving back undoes it.
+      cube.x = x;
+      cube.y = y;
       opts.onMove(resolveDrag(cube, delta.normalize(), opts.camera, width, height));
     },
 
@@ -81,6 +110,6 @@ export function createDragController(opts: DragControllerOptions): DragControlle
       space = null;
     },
 
-    isOverCube: (x, y) => pick(x, y) !== null,
+    isOverCube: (x, y) => pickNear(x, y) !== null,
   };
 }

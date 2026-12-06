@@ -39,6 +39,8 @@ export interface HandFeatures {
   pinch: number;
   /** Midpoint of thumb and index tips in viewport coordinates (mirrored, active area applied). */
   cursor: Point;
+  /** Wrist position across the mirrored picture, 0 (user's left) to 1 (user's right). */
+  side: number;
 }
 
 /** Camera point to viewport point: mirrored, with the active area stretched to fill. */
@@ -57,6 +59,7 @@ export function handFeatures(landmarks: readonly Landmark[]): HandFeatures {
   return {
     pinch: dist(thumb, index) / size,
     cursor: toViewport({ x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2 }),
+    side: 1 - landmarks[WRIST].x,
   };
 }
 
@@ -148,4 +151,57 @@ export function stepGesture(
     return { state: { phase: 'pinched', closedFrames, lostAt: null, cursor: at }, events: [{ type: 'down', at }] };
   }
   return { state: { phase: 'hover', closedFrames, lostAt: null, cursor: at }, events: [] };
+}
+
+/* ---------- Two hands ---------- */
+
+/** turn: turns layers (and orbits when it is the only hand). hold: rotates the whole cube. */
+export type Role = 'turn' | 'hold';
+export type TurnHand = 'right' | 'left';
+
+export type RoleEvent = GestureEvent & { hand: Role };
+
+export interface HandsState {
+  turn: GestureState;
+  hold: GestureState;
+  /** Hands seen in the last frame. */
+  count: number;
+}
+
+export const INITIAL_HANDS: HandsState = { turn: INITIAL_GESTURE, hold: INITIAL_GESTURE, count: 0 };
+
+/**
+ * Give each hand a role by where it is in the picture, not by the model's left/right
+ * label (which flips with a mirrored camera). One hand is always the turning hand.
+ */
+export function assignRoles<T extends { side: number }>(hands: readonly T[], turnHand: TurnHand) {
+  if (hands.length === 0) return { turn: null, hold: null };
+  if (hands.length === 1) return { turn: hands[0], hold: null };
+  const [left, right] = [...hands].sort((a, b) => a.side - b.side);
+  return turnHand === 'right' ? { turn: right, hold: left } : { turn: left, hold: right };
+}
+
+/**
+ * Advance both hands by one frame. While the holding hand is pinched it wins: the turning
+ * hand's grab is released and its events are dropped until it pinches again.
+ */
+export function stepHands(
+  state: HandsState,
+  hands: readonly { pinch: number; cursor: Point; side: number }[],
+  t: number,
+  turnHand: TurnHand,
+): { state: HandsState; events: RoleEvent[] } {
+  const roles = assignRoles(hands, turnHand);
+  const hold = stepGesture(state.hold, roles.hold, t);
+  const turn = stepGesture(state.turn, roles.turn, t);
+  const events: RoleEvent[] = hold.events.map((e) => ({ ...e, hand: 'hold' as const }));
+
+  if (hold.state.phase === 'pinched') {
+    if (hold.events.some((e) => e.type === 'down') && state.turn.phase === 'pinched') {
+      events.push({ type: 'up', hand: 'turn' });
+    }
+  } else {
+    events.push(...turn.events.map((e) => ({ ...e, hand: 'turn' as const })));
+  }
+  return { state: { turn: turn.state, hold: hold.state, count: hands.length }, events };
 }

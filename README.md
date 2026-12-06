@@ -22,8 +22,9 @@ npm run build    # static files in dist/ (relative paths, so any static host wor
 
 - Drag a sticker to turn its layer; drag around the cube to orbit the camera.
 - Keys: `U D L R F B M E S`, Shift for counter-clockwise, Ctrl/Cmd+Z to undo.
-- **Hand control** (Play, and "Try it" in Learn): switch it on and use the webcam. Point to move the
-  cursor, pinch a sticker and move to turn its layer, pinch empty space to rotate the view. It uses
+- **Hand control** (Play, and "Try it" in Learn): switch it on and use the webcam. With two hands,
+  your right hand pinches a sticker and moves to turn (keep moving to turn again), and your left hand
+  pinches anywhere to rotate the cube. The roles can be swapped. One hand works too. It uses
   MediaPipe Hand Landmarker, loaded only when switched on (about 23 MB the first time). Video stays on
   the device. The model and wasm are served from `public/mediapipe`, which `npm install` fills
   (`scripts/setup-hand-model.mjs`; the model is downloaded from Google's model storage once).

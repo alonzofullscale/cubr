@@ -79,3 +79,41 @@ describe('dragController', () => {
     expect(drag.isOverCube(5, 5)).toBe(false);
   });
 });
+
+describe('dragController for a hand', () => {
+  function handSetup() {
+    const { camera, root } = scene();
+    const onMove = vi.fn();
+    const drag = createDragController({
+      camera,
+      size: () => SIZE,
+      cubies: () => root,
+      onMove,
+      threshold: 24,
+      snapRadius: 60,
+      repeatDistance: 70,
+    });
+    return { camera, drag, moves: () => onMove.mock.calls.map((c) => formatMove(c[0])) };
+  }
+
+  it('snaps a grab just outside the cube to the nearest sticker', () => {
+    const { camera, drag } = handSetup();
+    const [x, y] = screen(camera, 1.5, 0, 1.47);
+    expect(drag.isOverCube(x + 30, y)).toBe(true);
+    expect(drag.down(x + 30, y)).toBe('cube');
+    expect(drag.down(x + 300, y)).toBe('space');
+  });
+
+  it('waits for the larger threshold, then keeps turning while the grab moves on', () => {
+    const { camera, drag, moves } = handSetup();
+    const [x, y] = screen(camera, 1, 0, 1.47);
+    drag.down(x, y);
+    drag.move(x, y - 20);
+    expect(moves()).toEqual([]);
+    drag.move(x, y - 30); // first turn
+    drag.move(x, y - 60); // 30 more: not yet
+    drag.move(x, y - 110); // 80 more: second turn
+    drag.move(x, y - 30); // back down 80: undoes one
+    expect(moves()).toEqual(['R', 'R', "R'"]);
+  });
+});

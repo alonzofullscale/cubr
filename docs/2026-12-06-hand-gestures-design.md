@@ -35,6 +35,27 @@ cube. The two share only the camera helper.
   webcam.
 - Hand-based undo, scramble or menus. Those stay buttons and keys.
 
+## Two hands (added 2026-12-06)
+
+The first version used one hand. Two-hand control was added after the first round of feedback:
+
+- **Roles by position, not by label:** with two hands in view, the one on the user's right turns
+  layers and the one on the left rotates the whole cube. A **Turning hand** setting swaps them for
+  left-handed use. Roles come from where each wrist is in the mirrored picture, because MediaPipe's
+  left/right labels flip with a mirrored camera.
+- **Holding hand:** a pinch anywhere rotates the view; it never grabs a sticker.
+- **Turning hand:** a pinch within 60 px of the cube takes the nearest sticker. While pinched, each
+  further 70 px of movement turns the layer again, and moving back undoes. The first turn needs 24 px,
+  not the mouse's 10, because hands jitter more.
+- **Priority:** when the holding hand pinches, the turning hand's grab is released and ignored until
+  it pinches again, so the cube never turns while you rotate it.
+- **One hand still works** as before: pinch a sticker to turn, empty space to rotate.
+- **Pinch thresholds** were loosened to close at 0.4 and open at 0.6 hand sizes. MediaPipe's fingertip
+  points sit at the tip centers, so touching fingers read about 0.2–0.35 apart.
+- The card shows a live pinch meter for each hand, the number of hands seen, and fps.
+
+The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
+
 ## Approach
 
 | Option | Trade-off | Verdict |

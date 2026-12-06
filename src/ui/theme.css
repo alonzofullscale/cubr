@@ -779,9 +779,41 @@ button {
   background: var(--green);
 }
 
+.meter-row {
+  display: grid;
+  grid-template-columns: 92px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter-label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.meter-value {
+  color: var(--muted);
+  text-align: right;
+}
+
+.meter-hold .meter-fill {
+  background: #f5b83d;
+}
+
 .meter-text {
   color: var(--muted);
   font-size: 12px;
+}
+
+.hand-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hand-setting .speed {
+  margin: 0;
 }
 
 .camera-bubble {
@@ -829,7 +861,18 @@ button {
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
-.hand-cursor.is-pinched {
+.hand-cursor-hold {
+  border-color: #f5b83d;
+  border-style: dashed;
+}
+
+.hand-cursor-hold.is-pinched {
+  border-style: solid;
+  border-color: #f5b83d;
+  background: rgba(245, 184, 61, 0.35);
+}
+
+.hand-cursor-turn.is-pinched {
   scale: 0.8;
   border-color: var(--green);
   background: rgba(45, 190, 108, 0.35);

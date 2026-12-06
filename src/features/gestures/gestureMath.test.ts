@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   INITIAL_GESTURE,
+  INITIAL_HANDS,
+  assignRoles,
+  stepHands,
   LOST_GRACE_S,
   OneEuroFilter,
   handFeatures,
@@ -123,5 +126,50 @@ describe('OneEuroFilter', () => {
     let out = 0;
     for (let i = 0; i <= 15; i++) out = f.filter(i / 15, i / 30); // 0 to 1 in half a second
     expect(out).toBeGreaterThan(0.85);
+  });
+});
+
+describe('two hands', () => {
+  const at = (side: number, pinch: number) => ({ side, pinch, cursor: { x: side, y: 0.5 } });
+
+  it('one hand is the turning hand', () => {
+    expect(assignRoles([at(0.2, 1)], 'right')).toEqual({ turn: at(0.2, 1), hold: null });
+  });
+
+  it('with two hands the user\'s right hand turns, or the left if chosen', () => {
+    const l = at(0.2, 1);
+    const r = at(0.8, 1);
+    expect(assignRoles([r, l], 'right')).toEqual({ turn: r, hold: l });
+    expect(assignRoles([r, l], 'left')).toEqual({ turn: l, hold: r });
+  });
+
+  it('tags events with the hand they came from', () => {
+    let state = INITIAL_HANDS;
+    const types: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = stepHands(state, [at(0.2, 0.1), at(0.8, 1)], i / 30, 'right');
+      state = r.state;
+      types.push(...r.events.map((e) => `${e.hand}:${e.type}`));
+    }
+    expect(types).toEqual(['hold:down', 'hold:move']);
+    expect(state.count).toBe(2);
+  });
+
+  it('the holding hand wins: its pinch releases the turning hand and silences it', () => {
+    let state = INITIAL_HANDS;
+    const frames = [
+      [at(0.2, 1), at(0.8, 0.1)],
+      [at(0.2, 1), at(0.8, 0.1)], // turn: down
+      [at(0.2, 0.1), at(0.8, 0.1)], // turn: move
+      [at(0.2, 0.1), at(0.8, 0.1)], // hold: down → turn: up
+      [at(0.2, 0.1), at(0.8, 0.1)], // hold: move, turn silent
+      [at(0.2, 1), at(0.8, 0.1)], // hold: up, turn: move (ignored by an idle controller)
+    ];
+    const log = frames.map((hands, i) => {
+      const r = stepHands(state, hands, i / 30, 'right');
+      state = r.state;
+      return r.events.map((e) => `${e.hand}:${e.type}`).join(' ');
+    });
+    expect(log).toEqual(['', 'turn:down', 'turn:move', 'hold:down turn:up', 'hold:move', 'hold:up turn:move']);
   });
 });
