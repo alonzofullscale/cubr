@@ -1,0 +1,43 @@
+# Cube
+
+A 3D 3x3 cube you can play with and learn to solve, in the browser. Static site, no backend.
+
+- **Play:** scramble, turn by dragging stickers, buttons or keys, undo, timer, move count, best and recent times.
+- **Learn:** ten beginner's-method lessons. Each one sets up a case, plays the algorithm one move at a
+  time, then lets you try it yourself.
+
+Design: [docs/2026-12-06-rubiks-cube-design.md](docs/2026-12-06-rubiks-cube-design.md) ·
+plan: [docs/2026-12-06-rubiks-cube-plan.md](docs/2026-12-06-rubiks-cube-plan.md)
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test         # Vitest: engine, store, lessons, drag math, storage
+npm run build    # static files in dist/ (relative paths, so any static host works)
+```
+
+## Controls
+
+- Drag a sticker to turn its layer; drag around the cube to orbit the camera.
+- Keys: `U D L R F B M E S`, Shift for counter-clockwise, Ctrl/Cmd+Z to undo.
+
+## Layout
+
+```
+src/
+  core/       pure cube engine: state, moves, notation, seeded scramble (no React, no three.js)
+  store/      createCubeStore(): state, animation queue, {move, t} recording, dispatchMove
+  scene/      <Cube state>, <Cubie>, drag + keyboard input, <Stage> canvas
+  features/   play/ and learn/, each with its own components, hooks and store
+  lib/        Storage interface (localStorage today), time formatting
+  ui/         buttons, icons, move strip, theme
+```
+
+Every turn, whatever its source, goes through one `dispatchMove`, which queues the animation and appends
+`{move, t}` to the recording. `<Cube>` renders any state and takes `children` for overlays.
+
+## Adding a lesson
+
+Add an entry to `src/features/learn/lessons.ts`: an algorithm, the pieces to show in color, and the
+text. The setup is the algorithm reversed. `npm test` checks that the case is real and that the
+algorithm solves it.
