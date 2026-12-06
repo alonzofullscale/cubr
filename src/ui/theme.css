@@ -10,7 +10,7 @@
   --green: #2dbe6c;
   --radius: 14px;
   --tap: 44px;
-  --font-head: 'Space Grotesk', system-ui, sans-serif;
+  --font-head: 'Space Grotesk', 'Manrope', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: dark;

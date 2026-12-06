@@ -1,6 +1,8 @@
-# Cubr
+# Cubя
 
 A 3D 3x3 cube you can play with and learn to solve, in the browser. Static site, no backend.
+
+Play it: https://alonzofullscale.github.io/cubr/
 
 - **Play:** scramble, turn by dragging stickers, buttons or keys, undo, timer, move count, best and recent times.
 - **Learn:** ten beginner's-method lessons. Each one sets up a case, plays the algorithm one move at a
