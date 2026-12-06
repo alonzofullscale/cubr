@@ -91,8 +91,8 @@ export const handInput = {
   curl: none<number>(),
   /** Air cube: finger tricks waiting for the scene to turn them into moves. */
   tricks: [] as Trick[],
-  /** Air cube: whole-cube turn since it was grabbed, or null when not holding. */
-  view: null as { yaw: number; pitch: number } | null,
+  /** Air cube: whether the hands are holding the cube. */
+  holding: false,
   /** Air cube: live readings for the meters. */
   air: null as AirMeters | null,
   /** Air cube: each hand's 21 points in real 3D (meters, user-space axes, x y z flattened), smoothed, or null. */
@@ -116,7 +116,7 @@ export function resetHandInput() {
   handInput.pinch = none();
   handInput.curl = none();
   handInput.tricks.length = 0;
-  handInput.view = null;
+  handInput.holding = false;
   handInput.air = null;
   handInput.points = none();
   handInput.palms = none();

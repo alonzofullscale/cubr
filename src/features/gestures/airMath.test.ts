@@ -9,6 +9,7 @@ import {
   HAND_SIZE,
   INITIAL_AIR,
   INITIAL_FISTS,
+  RELEASE_FRAMES,
   stepFists,
   type FistState,
   cubeReach,
@@ -130,7 +131,13 @@ describe('holding', () => {
     expect(play(hold(2)).last.state.holding).toBe(false);
     const held = play(hold(3)).last;
     expect(held.state.holding).toBe(true);
-    expect(held.view).toEqual({ yaw: 0, pitch: 0 });
+    expect(held.holding).toBe(true);
+  });
+
+  it('a moment of the palms turning away does not drop the grip; turning away for longer does', () => {
+    const away = pair({ turn: rotY(90) }, { turn: rotY(-90) });
+    expect(play([...hold(), ...Array(RELEASE_FRAMES - 1).fill(away), ...hold(1)]).last.holding).toBe(true);
+    expect(play([...hold(), ...Array(RELEASE_FRAMES).fill(away)]).last.holding).toBe(false);
   });
 
   it('does not hold with palms facing the camera', () => {
@@ -174,18 +181,12 @@ describe('finger tricks', () => {
     expect(play([...hold(), rolled, pair()]).tricks).toEqual(['R']);
   });
 
-  it('both wrists rolling together turn the whole cube, not a layer', () => {
-    const both = pair({ turn: rotX(-40) }, { turn: rotX(-40) });
-    const { tricks, last } = play([...hold(), both]);
-    expect(tricks).toEqual([]);
-    expect(last.view!.pitch).toBeCloseTo(deg(-40));
-    expect(last.view!.yaw).toBeCloseTo(0);
-  });
-
-  it('both hands turning about the vertical turn the whole cube sideways', () => {
-    const { tricks, last } = play([...hold(), pair({ turn: rotY(30) }, { turn: rotY(30) })]);
-    expect(tricks).toEqual([]);
-    expect(last.view!.yaw).toBeCloseTo(deg(30));
+  it('holding still keeps the cube still: both hands turning together turn nothing', () => {
+    for (const both of [pair({ turn: rotX(-40) }, { turn: rotX(-40) }), pair({ turn: rotY(30) }, { turn: rotY(30) })]) {
+      const { tricks, last } = play([...hold(), both]);
+      expect(tricks).toEqual([]);
+      expect(last.holding).toBe(true);
+    }
   });
 
   it('right index flicking left is U, left index flicking right is U′', () => {

@@ -81,7 +81,7 @@ no pointing. This is now the default control style ("Air cube"); the pinch style
 
 - **Hold:** both hands up, palms facing each other (the smaller of the two palms' cosines toward the
   other hand above 0.25 for 3 frames). Let go after 6 frames below 0, or a hand lost for 0.3 s.
-- **Turn the whole cube:** both hands rotating together. Per axis, the rotation both hands share
+- **Turn the whole cube** (later replaced by a fist, see below): both hands rotating together. Per axis, the rotation both hands share
   (same direction, the smaller amount) turns the view: yaw and pitch, by orbiting the camera from
   where it was at the grab. Releasing and grabbing again continues from there.
 - **Finger tricks**, from the real ones:
@@ -136,6 +136,18 @@ repositioning by turning both hands was hard.
   opens; pinches mean nothing here, so a hand cupped around the imaginary cube never grabs. While a
   fist is closed, holding and finger tricks pause, and the cube is grabbed afresh afterwards. The
   fisted hand turns amber on screen; the card shows a fist meter per hand. Code: `stepFists`.
+
+### Air cube: holding keeps the cube still (added 2026-12-06)
+
+Feedback: the cube was not stable while held. Holding used to turn the view by the rotation both
+hands shared; real hands are never still and tracking adds noise, so the cube wobbled.
+
+- Holding is now only a grip: it enables finger tricks and draws the hands on the cube, and the cube
+  stays still. Repositioning is the fist's job. What both hands do together is still subtracted from
+  each wrist's roll, so shifting the grip never turns a layer.
+- Harder to drop the grip: it lets go after 15 frames in a row (about half a second) with the palms
+  no longer facing each other (below 0.1, which includes palms toward the camera), or after a hand is
+  lost for 0.5 s, so a quick trick or a noisy frame never drops it.
 
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 

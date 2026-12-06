@@ -242,7 +242,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           air = INITIAL_AIR;
           fists = INITIAL_FISTS;
           handInput.fist = null;
-          handInput.view = null;
+          handInput.holding = false;
           handInput.air = null;
           handInput.points = { left: null, right: null };
           handInput.palms = { left: null, right: null };
@@ -271,13 +271,13 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
 
           if (fists.owner) {
             air = INITIAL_AIR; // grab afresh after letting go
-            handInput.view = null;
+            handInput.holding = false;
           } else {
             const step = stepAir(air, slots, s, aspect);
             air = step.state;
             handInput.tricks.push(...step.tricks);
             for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
-            handInput.view = step.view;
+            handInput.holding = step.holding;
             handInput.air = step.meters;
           }
           for (const id of HANDS) {

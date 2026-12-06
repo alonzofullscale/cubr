@@ -60,7 +60,7 @@ export function AirMeter() {
         fill.classList.toggle('is-closed', on);
       }
       if (fps.current) {
-        const holding = handInput.fist ? 'repositioning' : handInput.view ? 'holding' : 'not holding';
+        const holding = handInput.fist ? 'repositioning' : handInput.holding ? 'holding' : 'not holding';
         fps.current.textContent = `${handInput.hands} hand${handInput.hands === 1 ? '' : 's'} · ${holding} · ${Math.round(handInput.fps)} fps`;
       }
       frame = requestAnimationFrame(tick);

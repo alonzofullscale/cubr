@@ -30,12 +30,15 @@ export const FLICK_WINDOW_S = 0.2;
 export const FLICK_COOLDOWN_S = 0.35;
 /** How directly the palms must face each other (cosine) to hold the cube, and to keep holding it. */
 export const FACING_HOLD = 0.25;
-export const FACING_RELEASE = 0;
-/** Frames the holding pose must show before the cube is held, and frames without it to let go. */
+export const FACING_RELEASE = 0.1;
+/**
+ * Frames the holding pose must show before the cube is held, and frames in a row without it
+ * to let go: slow to let go, so tracking noise or a quick trick never drops the grip.
+ */
 export const HOLD_FRAMES = 3;
-export const RELEASE_FRAMES = 6;
-/** How long a hand may vanish while holding. */
-export const AIR_LOST_GRACE_S = 0.3;
+export const RELEASE_FRAMES = 15;
+/** How long a hand may vanish while holding (fast finger tricks can lose it for a moment). */
+export const AIR_LOST_GRACE_S = 0.5;
 
 export type Side = 'left' | 'right';
 /** The finger tricks, named after the move they make when the cube is seen from the front. */
@@ -163,8 +166,7 @@ export interface AirMeters {
 export interface AirStep {
   state: AirState;
   tricks: Trick[];
-  /** While holding: how far the whole cube has been turned since it was grabbed (radians). */
-  view: { yaw: number; pitch: number } | null;
+  holding: boolean;
   meters: AirMeters;
 }
 
@@ -179,7 +181,9 @@ const NO_METERS = (f: number | null): AirMeters => ({ facing: f, roll: { left: 0
 
 /**
  * Advance the air cube by one camera frame. `hands` holds each hand's landmarks, or null
- * when it is not seen. Returns the finger tricks that fired and the whole-cube turn.
+ * when it is not seen. Returns the finger tricks that fired. Holding keeps the cube still:
+ * hands are never perfectly steady, so letting their shared turn move the cube made it
+ * wobble. Repositioning is done with a fist (`stepFists`).
  */
 export function stepAir(
   state: AirState,
@@ -194,14 +198,14 @@ export function stepAir(
 
   // Not holding: wait for both palms to face each other for a few frames.
   if (!state.holding) {
-    if (!poses) return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(null) };
+    if (!poses) return { state: { ...INITIAL_AIR }, tricks: [], holding: false, meters: NO_METERS(null) };
     const f = facing(poses.left, poses.right);
     const frames = f > FACING_HOLD ? state.frames + 1 : 0;
-    if (frames < HOLD_FRAMES) return { state: { ...INITIAL_AIR, frames }, tricks: [], view: null, meters: NO_METERS(f) };
+    if (frames < HOLD_FRAMES) return { state: { ...INITIAL_AIR, frames }, tricks: [], holding: false, meters: NO_METERS(f) };
     return {
       state: { holding: true, frames: 0, lostAt: null, left: track(poses.left, t), right: track(poses.right, t), poses },
       tricks: [],
-      view: { yaw: 0, pitch: 0 },
+      holding: true,
       meters: NO_METERS(f),
     };
   }
@@ -211,19 +215,19 @@ export function stepAir(
   if (!poses) {
     lostAt = state.lostAt ?? t;
     if (t - lostAt > AIR_LOST_GRACE_S || !state.poses) {
-      return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(null) };
+      return { state: { ...INITIAL_AIR }, tricks: [], holding: false, meters: NO_METERS(null) };
     }
     poses = state.poses;
   }
   const f = facing(poses.left, poses.right);
   const frames = f < FACING_RELEASE ? state.frames + 1 : 0;
-  if (frames >= RELEASE_FRAMES) return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(f) };
+  if (frames >= RELEASE_FRAMES) return { state: { ...INITIAL_AIR }, tricks: [], holding: false, meters: NO_METERS(f) };
 
   const left = { ...state.left! };
   const right = { ...state.right! };
   const turnL = rotationBetween(left.rest, poses.left.basis);
   const turnR = rotationBetween(right.rest, poses.right.basis);
-  // Both hands turning the same way turn the whole cube; what one hand does beyond that is its own.
+  // What both hands do together (shifting the grip) is ignored; what one hand does beyond that is its own.
   const whole = shared(turnL, turnR);
   const roll = { left: turnL.x - whole.x, right: turnR.x - whole.x };
   const tricks: Trick[] = [];
@@ -264,7 +268,7 @@ export function stepAir(
   return {
     state: { holding: true, frames, lostAt, left, right, poses },
     tricks,
-    view: { yaw: whole.y, pitch: whole.x },
+    holding: true,
     meters: { facing: f, roll, flick },
   };
 }

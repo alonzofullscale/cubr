@@ -30,7 +30,7 @@ function statusText(status: HandStatus, hands: number, rotateHand: HandId, mode:
     case 'rotating':
       return 'Rotating the cube. Open your hand to let go.';
     case 'holding':
-      return 'Holding. Turn both hands to turn the cube; roll a wrist or flick an index finger to turn a layer.';
+      return 'Holding. Roll a wrist or flick an index finger to turn a layer; make a fist to reposition.';
     case 'error':
       return '';
   }
@@ -44,7 +44,6 @@ export function HandControlToggle() {
   const airTips = [
     ['Hold', 'Hands up, palms facing each other, as if a cube were between them.'],
     ['Reposition', 'Close either hand into a fist and move it to turn the cube around. Open it to let go.'],
-    ['Or', 'Turn both hands together while holding. Drop your hands to let go, then grab again.'],
     ['R / R′', 'Roll your right wrist: fingers away from you for R, toward you for R′.'],
     ['L / L′', 'Roll your left wrist: fingers toward you for L, away from you for L′.'],
     ['U / U′', 'Flick your right index finger to the left for U, your left index to the right for U′.'],

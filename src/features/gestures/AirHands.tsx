@@ -67,7 +67,7 @@ export function AirHands() {
     g.quaternion.copy(camera.quaternion);
 
     const k = 1 - Math.exp(-EASE * dt);
-    const holding = handInput.view !== null;
+    const holding = handInput.holding;
     // Directions here are in the camera's frame; the cube's outline is measured in its own.
     const reach = (dir: Vector3) => cubeReach(dir.clone().applyQuaternion(camera.quaternion));
     const now = performance.now();
@@ -92,7 +92,7 @@ export function AirHands() {
         out.set(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]).sub(palm).multiplyScalar(p.scale).add(p.at);
       const size = HAND_SIZE;
       const color = tmp.c
-        .copy(handInput.fist === id ? FIST : handInput.view ? HELD : FREE)
+        .copy(handInput.fist === id ? FIST : handInput.holding ? HELD : FREE)
         .lerp(FLASH, Math.max(0, 1 - (now - handInput.trickAt[id]) / FLASH_MS));
 
       for (let i = 0; i < JOINTS; i++) {
