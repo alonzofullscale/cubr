@@ -40,8 +40,9 @@ export const usePlayStore = create<PlayState>()((set, get) => ({
   },
 
   reset: () => {
-    playCube.getState().load(solvedState());
+    // Stop the clock first: loading a solved cube mid-solve must not count as finishing it.
     set({ status: 'idle', scramble: '', startT: null, endT: null });
+    playCube.getState().load(solvedState());
   },
 
   start: (t) => set({ status: 'running', startT: t }),
