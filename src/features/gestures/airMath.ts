@@ -1,0 +1,289 @@
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { LAYERS, type Face, type Move } from '../../core/moves';
+import type { Landmark } from './gestureMath';
+
+/*
+ * "Air cube": hold your hands as if a cube were between them and turn it with finger tricks.
+ *
+ * Everything here works in user space, in units of the camera image height:
+ * x to the user's right, y up, z toward the user (away from the camera). That is the
+ * same frame as the 3D view's camera, so a hand turning about x turns the cube about
+ * the screen's x.
+ */
+
+/** A wrist must roll this far (radians) from the holding pose to turn a side layer. */
+export const ROLL_TURN = (35 * Math.PI) / 180;
+/** ...and come back within this before it can turn again. */
+export const ROLL_REARM = (15 * Math.PI) / 180;
+/** An index fingertip must sweep this many hand sizes across... */
+export const FLICK_DISTANCE = 0.35;
+/** ...within this many seconds to flick the top layer. */
+export const FLICK_WINDOW_S = 0.15;
+/** Time before the same finger can flick again. */
+export const FLICK_COOLDOWN_S = 0.35;
+/** How directly the palms must face each other (cosine) to hold the cube, and to keep holding it. */
+export const FACING_HOLD = 0.25;
+export const FACING_RELEASE = 0;
+/** Frames the holding pose must show before the cube is held, and frames without it to let go. */
+export const HOLD_FRAMES = 3;
+export const RELEASE_FRAMES = 6;
+/** How long a hand may vanish while holding. */
+export const AIR_LOST_GRACE_S = 0.3;
+
+export type Side = 'left' | 'right';
+/** The finger tricks, named after the move they make when the cube is seen from the front. */
+export type Trick = 'R' | "R'" | 'L' | "L'" | 'U' | "U'";
+
+const WRIST = 0;
+const INDEX_KNUCKLE = 5;
+const MIDDLE_KNUCKLE = 9;
+const PINKY_KNUCKLE = 17;
+const INDEX_TIP = 8;
+const PALM = [0, 5, 9, 13, 17];
+
+/** Camera landmark to user space. `aspect` is the image's width / height. */
+export function toUser(p: Landmark, aspect: number): Vector3 {
+  return new Vector3((0.5 - p.x) * aspect, 0.5 - p.y, (p.z ?? 0) * aspect);
+}
+
+export interface HandPose {
+  /** Orientation: columns are the hand's pinky-ward side, finger direction and palm normal. */
+  basis: Matrix4;
+  /** Palm normal: the way the palm faces. */
+  normal: Vector3;
+  palm: Vector3;
+  /** Index fingertip relative to the palm center, in hand sizes. */
+  index: Vector3;
+}
+
+/**
+ * Pose of one hand. `side` says which hand it is: the palm normal is the cross product of
+ * the knuckle line and the finger direction, and that product flips between a right and a
+ * left hand, so the side is needed to make it point out of the palm for both.
+ */
+export function handPose(landmarks: readonly Landmark[], aspect: number, side: Side): HandPose {
+  const p = (i: number) => toUser(landmarks[i], aspect);
+  const wrist = p(WRIST);
+  const up = p(MIDDLE_KNUCKLE).sub(wrist);
+  const size = up.length() || 1e-6;
+  up.normalize();
+  // Thumb side to pinky side; on a right hand palm-forward that points to the user's right.
+  const across = p(PINKY_KNUCKLE).sub(p(INDEX_KNUCKLE));
+  const normal = (side === 'right' ? new Vector3().crossVectors(across, up) : new Vector3().crossVectors(up, across))
+    .normalize()
+    .negate();
+  const x = new Vector3().crossVectors(up, normal).normalize();
+  const palm = PALM.reduce((s, i) => s.add(p(i)), new Vector3()).divideScalar(PALM.length);
+  return {
+    basis: new Matrix4().makeBasis(x, up, normal),
+    normal,
+    palm,
+    index: p(INDEX_TIP).sub(palm).divideScalar(size),
+  };
+}
+
+/** Rotation from pose `from` to pose `to`, as a rotation vector (axis × angle) in user space. */
+export function rotationBetween(from: Matrix4, to: Matrix4): Vector3 {
+  const m = to.clone().multiply(from.clone().transpose());
+  const q = new Quaternion().setFromRotationMatrix(m);
+  if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+  const s = Math.sqrt(1 - Math.min(1, q.w * q.w));
+  const angle = 2 * Math.acos(Math.min(1, q.w));
+  return s < 1e-6 ? new Vector3() : new Vector3(q.x, q.y, q.z).multiplyScalar(angle / s);
+}
+
+/** Per axis: the part of two rotations they share (same direction, the smaller of the two). */
+function shared(a: Vector3, b: Vector3): Vector3 {
+  const one = (u: number, v: number) => (Math.sign(u) === Math.sign(v) ? Math.sign(u) * Math.min(Math.abs(u), Math.abs(v)) : 0);
+  return new Vector3(one(a.x, b.x), one(a.y, b.y), one(a.z, b.z));
+}
+
+/** How directly two palms face each other: the smaller of the two cosines. */
+export function facing(left: HandPose, right: HandPose): number {
+  const across = right.palm.clone().sub(left.palm).normalize();
+  return Math.min(left.normal.dot(across), -right.normal.dot(across));
+}
+
+interface HandTrack {
+  /** Orientation when the cube was grabbed. */
+  rest: Matrix4;
+  /** False after a wrist turn until the wrist comes back. */
+  armed: boolean;
+  /** Recent index fingertip x positions, for flicks. */
+  trail: { t: number; x: number }[];
+  /** Time of the last flick. */
+  flickAt: number;
+}
+
+export interface AirState {
+  holding: boolean;
+  /** Frames the holding pose has shown (while not holding) or been missing (while holding). */
+  frames: number;
+  lostAt: number | null;
+  left: HandTrack | null;
+  right: HandTrack | null;
+  /** Last known poses, kept through a short loss. */
+  poses: Record<Side, HandPose> | null;
+}
+
+export const INITIAL_AIR: AirState = { holding: false, frames: 0, lostAt: null, left: null, right: null, poses: null };
+
+export interface AirMeters {
+  /** How directly the palms face each other, or null without two hands. */
+  facing: number | null;
+  /** Each wrist's own roll about the screen's x axis (radians), apart from the whole cube's turn. */
+  roll: Record<Side, number>;
+  /** Each index fingertip's sweep across the flick window, in hand sizes (+ = toward the other hand). */
+  flick: Record<Side, number>;
+}
+
+export interface AirStep {
+  state: AirState;
+  tricks: Trick[];
+  /** While holding: how far the whole cube has been turned since it was grabbed (radians). */
+  view: { yaw: number; pitch: number } | null;
+  meters: AirMeters;
+}
+
+const track = (pose: HandPose, t: number): HandTrack => ({
+  rest: pose.basis.clone(),
+  armed: true,
+  trail: [{ t, x: pose.index.x }],
+  flickAt: -Infinity,
+});
+
+const NO_METERS = (f: number | null): AirMeters => ({ facing: f, roll: { left: 0, right: 0 }, flick: { left: 0, right: 0 } });
+
+/**
+ * Advance the air cube by one camera frame. `hands` holds each hand's landmarks, or null
+ * when it is not seen. Returns the finger tricks that fired and the whole-cube turn.
+ */
+export function stepAir(
+  state: AirState,
+  hands: Record<Side, readonly Landmark[] | null>,
+  t: number,
+  aspect: number,
+): AirStep {
+  const seen = hands.left && hands.right;
+  let poses: Record<Side, HandPose> | null = seen
+    ? { left: handPose(hands.left!, aspect, 'left'), right: handPose(hands.right!, aspect, 'right') }
+    : null;
+
+  // Not holding: wait for both palms to face each other for a few frames.
+  if (!state.holding) {
+    if (!poses) return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(null) };
+    const f = facing(poses.left, poses.right);
+    const frames = f > FACING_HOLD ? state.frames + 1 : 0;
+    if (frames < HOLD_FRAMES) return { state: { ...INITIAL_AIR, frames }, tricks: [], view: null, meters: NO_METERS(f) };
+    return {
+      state: { holding: true, frames: 0, lostAt: null, left: track(poses.left, t), right: track(poses.right, t), poses },
+      tricks: [],
+      view: { yaw: 0, pitch: 0 },
+      meters: NO_METERS(f),
+    };
+  }
+
+  // Holding: a hand lost briefly keeps its last pose; for longer, the cube is let go.
+  let lostAt: number | null = null;
+  if (!poses) {
+    lostAt = state.lostAt ?? t;
+    if (t - lostAt > AIR_LOST_GRACE_S || !state.poses) {
+      return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(null) };
+    }
+    poses = state.poses;
+  }
+  const f = facing(poses.left, poses.right);
+  const frames = f < FACING_RELEASE ? state.frames + 1 : 0;
+  if (frames >= RELEASE_FRAMES) return { state: { ...INITIAL_AIR }, tricks: [], view: null, meters: NO_METERS(f) };
+
+  const left = { ...state.left! };
+  const right = { ...state.right! };
+  const turnL = rotationBetween(left.rest, poses.left.basis);
+  const turnR = rotationBetween(right.rest, poses.right.basis);
+  // Both hands turning the same way turn the whole cube; what one hand does beyond that is its own.
+  const whole = shared(turnL, turnR);
+  const roll = { left: turnL.x - whole.x, right: turnR.x - whole.x };
+  const tricks: Trick[] = [];
+
+  // Wrists: right rolls its fingers away for R, toward you for R'; left the other way round.
+  for (const [side, tr, forward, back] of [
+    ['right', right, "R'", 'R'],
+    ['left', left, 'L', "L'"],
+  ] as const) {
+    const r = roll[side];
+    if (tr.armed && Math.abs(r) > ROLL_TURN) {
+      tricks.push(r > 0 ? forward : back);
+      tr.armed = false;
+    } else if (!tr.armed && Math.abs(r) < ROLL_REARM) {
+      tr.armed = true;
+    }
+  }
+
+  // Index flicks: the right index pushes the top to the left (U), the left index to the right (U').
+  const flick = { left: 0, right: 0 };
+  if (lostAt === null) {
+    for (const [side, tr, dir, trick] of [
+      ['right', right, -1, 'U'],
+      ['left', left, 1, "U'"],
+    ] as const) {
+      tr.trail = [...tr.trail.filter((p) => t - p.t <= FLICK_WINDOW_S), { t, x: poses[side].index.x }];
+      const sweep = (tr.trail[tr.trail.length - 1].x - tr.trail[0].x) * dir;
+      flick[side] = sweep;
+      const wristBusy = !tr.armed || Math.abs(roll[side]) > ROLL_REARM;
+      if (sweep > FLICK_DISTANCE && t - tr.flickAt > FLICK_COOLDOWN_S && !wristBusy) {
+        tricks.push(trick);
+        tr.flickAt = t;
+        tr.trail = [{ t, x: poses[side].index.x }];
+      }
+    }
+  }
+
+  return {
+    state: { holding: true, frames, lostAt, left, right, poses },
+    tricks,
+    view: { yaw: whole.y, pitch: whole.x },
+    meters: { facing: f, roll, flick },
+  };
+}
+
+/* ---------- From a trick to a move, whatever way the cube is facing ---------- */
+
+type V3 = readonly [number, number, number];
+
+/**
+ * Each trick as a physical turn in screen terms: which layer (the one on `side` of the
+ * screen) and which way, as quarter turns about the screen direction `about` by the
+ * right-hand rule. R: the right layer's front goes up. L: the left layer's front goes
+ * down. U: the top layer's front goes left. Primes go the other way.
+ */
+const TRICKS: Record<Trick, { side: 'right' | 'left' | 'up'; about: 'right' | 'up'; quarters: 1 | -1 }> = {
+  R: { side: 'right', about: 'right', quarters: -1 },
+  "R'": { side: 'right', about: 'right', quarters: 1 },
+  L: { side: 'left', about: 'right', quarters: 1 },
+  "L'": { side: 'left', about: 'right', quarters: -1 },
+  U: { side: 'up', about: 'up', quarters: -1 },
+  "U'": { side: 'up', about: 'up', quarters: 1 },
+};
+
+const FACE_OF: Record<string, Face> = { '0,1': 'R', '0,-1': 'L', '1,1': 'U', '1,-1': 'D', '2,1': 'F', '2,-1': 'B' };
+
+/** The cube axis closest to a direction, and which way along it. */
+function nearestAxis(v: V3): { axis: 0 | 1 | 2; sign: 1 | -1 } {
+  const axis = ([0, 1, 2] as const).reduce((a, b) => (Math.abs(v[b]) > Math.abs(v[a]) ? b : a));
+  return { axis, sign: v[axis] < 0 ? -1 : 1 };
+}
+
+/**
+ * The move a trick makes, given the screen's right and up directions in cube coordinates
+ * (from the camera). It turns whatever face is on that side of the screen right now.
+ */
+export function trickMove(trick: Trick, right: V3, up: V3): Move {
+  const { side, about, quarters } = TRICKS[trick];
+  const neg = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+  const where = nearestAxis(side === 'right' ? right : side === 'left' ? neg(right) : up);
+  const face = FACE_OF[`${where.axis},${where.sign}`];
+  // Quarter turns about the face's positive axis, then in the face's own clockwise sense.
+  const turnAxis = nearestAxis(about === 'right' ? right : up);
+  const positive = quarters * turnAxis.sign;
+  return { face, amount: (positive * LAYERS[face].sign) as 1 | -1 };
+}

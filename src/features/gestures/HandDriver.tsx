@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { Spherical, Vector3, type Camera } from 'three';
 import { createDragController, type DragController } from '../../scene/dragController';
 import { useCubeContext } from '../../scene/Cube';
+import { trickMove } from './airMath';
 import type { HandId } from './gestureMath';
 import { handInput } from './handStore';
 
@@ -31,10 +32,23 @@ function orbit(camera: Camera, controls: Controls | null, dx: number, dy: number
   controls?.update();
 }
 
+/** Put the camera at an angle around the controls' target, like OrbitControls does. */
+function placeCamera(camera: Camera, controls: Controls | null, theta: number, phi: number) {
+  const target = controls?.target ?? ORIGIN;
+  const offset = camera.position.clone().sub(target);
+  const s = new Spherical().setFromVector3(offset);
+  s.theta = theta;
+  s.phi = Math.min(Math.PI - 0.15, Math.max(0.15, phi));
+  camera.position.copy(target).add(offset.setFromSpherical(s));
+  camera.lookAt(target);
+  controls?.update();
+}
+
 /**
  * Child of <Cube>: applies hand gesture events to the cube once per rendered frame.
  * Each hand's pinch drives its own drag controller, the same one the mouse uses (with
  * snapping and repeat turns). A fist drives one more controller that only rotates the view.
+ * Air cube finger tricks turn the face on that side of the screen, and holding turns the view.
  */
 export function HandDriver() {
   const { cubiesRef, onMove } = useCubeContext();
@@ -71,9 +85,16 @@ export function HandDriver() {
     };
   }, [camera, controls, cubiesRef]);
 
+  /** Camera angle when the air cube was grabbed. */
+  const grab = useRef<{ theta: number; phi: number } | null>(null);
+
   useFrame(() => {
     const events = handInput.events.splice(0);
+    const tricks = handInput.tricks.splice(0);
+    const view = handInput.view;
+    if (!view) grab.current = null;
     if (!onMoveRef.current) {
+      grab.current = null;
       drags.left.up();
       drags.right.up();
       drags.rotate.up();
@@ -87,6 +108,23 @@ export function HandDriver() {
       else if (e.type === 'down') drag.down(e.at.x * width, e.at.y * height);
       else drag.move(e.at.x * width, e.at.y * height);
     }
+
+    // Air cube: turn the view with the hands, then each trick turns whatever face is on that side.
+    if (view) {
+      const target = controls?.target ?? ORIGIN;
+      if (!grab.current) {
+        const s = new Spherical().setFromVector3(camera.position.clone().sub(target));
+        grab.current = { theta: s.theta, phi: s.phi };
+      }
+      placeCamera(camera, controls, grab.current.theta - view.yaw, grab.current.phi - view.pitch);
+    }
+    if (tricks.length) {
+      camera.updateMatrixWorld();
+      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      for (const trick of tricks) onMoveRef.current(trickMove(trick, [right.x, right.y, right.z], [up.x, up.y, up.z]));
+    }
+
     for (const id of HANDS) {
       const c = handInput.cursors[id];
       handInput.overCube[id] = c ? drags[id].isOverCube(c.x * width, c.y * height) : false;

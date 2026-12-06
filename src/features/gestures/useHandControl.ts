@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
+import { INITIAL_AIR, stepAir, type AirState } from './airMath';
 import {
   INITIAL_HANDS,
   OneEuroFilter,
@@ -11,7 +12,7 @@ import {
   type Landmark,
   type Point,
 } from './gestureMath';
-import { handInput, resetHandInput, useHandStore, type HandStatus } from './handStore';
+import { handInput, resetHandInput, useHandStore, type HandMode, type HandStatus } from './handStore';
 import { createHandTracker, type HandTracker } from './handTracker';
 
 export interface HandControlRefs {
@@ -30,7 +31,7 @@ const BONES: [number, number][] = [
 ];
 
 const HANDS: HandId[] = ['left', 'right'];
-const COLOR = { hover: '#4C8DFF', pinch: '#2DBE6C', fist: '#F5B83D' };
+const COLOR = { hover: '#4C8DFF', pinch: '#2DBE6C', fist: '#F5B83D', holding: '#2DBE6C' };
 
 function drawSkeleton(canvas: HTMLCanvasElement, hands: { landmarks: Landmark[]; color: string }[]) {
   const ctx = canvas.getContext('2d');
@@ -88,6 +89,23 @@ function statusOf(count: number, grips: Record<HandId, Grip>): HandStatus {
   return grips.left === 'pinch' || grips.right === 'pinch' ? 'turning' : 'hover';
 }
 
+/** Which raw hand is which for the air cube: by side of the mirrored picture. */
+function airSlots(detected: Landmark[][]): Record<HandId, Landmark[] | null> {
+  const bySide = [...detected].sort((a, b) => b[0].x - a[0].x); // mirrored: larger x is the user's left
+  if (bySide.length >= 2) return { left: bySide[0], right: bySide[1] };
+  if (bySide.length === 1) return 1 - bySide[0][0].x < 0.5 ? { left: bySide[0], right: null } : { left: null, right: bySide[0] };
+  return { left: null, right: null };
+}
+
+/** Let go of everything the pointer mode was doing. */
+function releasePointer() {
+  handInput.events.push(
+    { type: 'up', grip: 'pinch', hand: 'left' },
+    { type: 'up', grip: 'pinch', hand: 'right' },
+    { type: 'up', grip: 'fist', hand: 'left' },
+  );
+}
+
 /** A pair of One Euro filters for one point. */
 class PointFilter {
   private x = new OneEuroFilter();
@@ -142,6 +160,8 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         right: { cursor: new PointFilter(), palm: new PointFilter() },
       };
       let hands: HandsState = INITIAL_HANDS;
+      let air: AirState = INITIAL_AIR;
+      let mode: HandMode = useHandStore.getState().mode;
       let lastVideoTime = -1;
       let lastDetect = 0;
       const skeleton = refs.skeleton.current;
@@ -169,6 +189,37 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         }
         if (lastDetect) handInput.fps = 0.9 * handInput.fps + 0.1 * (1000 / (now - lastDetect));
         lastDetect = now;
+
+        // Switching modes mid-way: drop whatever the other mode was holding.
+        const nextMode = useHandStore.getState().mode;
+        if (nextMode !== mode) {
+          mode = nextMode;
+          if (hands !== INITIAL_HANDS) releasePointer();
+          hands = INITIAL_HANDS;
+          air = INITIAL_AIR;
+          handInput.view = null;
+          handInput.air = null;
+        }
+        if (mode === 'air') {
+          const slots = airSlots(detected);
+          const step = stepAir(air, slots, s, video.videoWidth / video.videoHeight);
+          air = step.state;
+          handInput.tricks.push(...step.tricks);
+          handInput.view = step.view;
+          handInput.air = step.meters;
+          handInput.hands = detected.length;
+          handInput.cursors = { left: null, right: null };
+          for (const id of HANDS) {
+            const el = refs.cursors[id].current;
+            if (el) placeCursor(el, id, 'hover');
+          }
+          if (skeleton) {
+            const color = air.holding ? COLOR.holding : COLOR.hover;
+            drawSkeleton(skeleton, detected.map((landmarks) => ({ landmarks, color })));
+          }
+          setStatus(detected.length === 0 ? 'no-hand' : air.holding ? 'holding' : 'hover', detected.length);
+          return;
+        }
 
         // Smooth each hand with the filters of the slot it has this frame. stepHands assigns
         // slots the same way from the same state, so filters and gestures stay paired.
@@ -222,11 +273,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       if (refs.video.current) refs.video.current.srcObject = null;
       // Let go of any grab in progress.
       resetHandInput();
-      handInput.events.push(
-        { type: 'up', grip: 'pinch', hand: 'left' },
-        { type: 'up', grip: 'pinch', hand: 'right' },
-        { type: 'up', grip: 'fist', hand: 'left' },
-      );
+      releasePointer();
       // Still enabled but no longer active (e.g. Learn left "Try it"): paused, not off.
       if (useHandStore.getState().status !== 'error') setStatus(useHandStore.getState().enabled ? 'paused' : 'off');
     };

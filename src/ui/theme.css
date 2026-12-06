@@ -693,12 +693,14 @@ button {
   background: var(--accent);
 }
 .hand-status.status-turning .dot,
-.hand-status.status-rotating .dot {
+.hand-status.status-rotating .dot,
+.hand-status.status-holding .dot {
   background: var(--green);
 }
 .hand-status.status-hover,
 .hand-status.status-turning,
-.hand-status.status-rotating {
+.hand-status.status-rotating,
+.hand-status.status-holding {
   color: var(--text);
 }
 
@@ -767,6 +769,16 @@ button {
 
 .meter-fill.is-closed {
   background: var(--green);
+}
+
+.meter.is-centered::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--muted);
 }
 
 .meter-mark {

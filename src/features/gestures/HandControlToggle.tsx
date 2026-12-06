@@ -1,11 +1,17 @@
 import { Button } from '../../ui/Button';
 import type { HandId } from './gestureMath';
-import { useHandStore, type HandStatus } from './handStore';
+import { AirMeter } from './AirMeter';
+import { useHandStore, type HandMode, type HandStatus } from './handStore';
 import { PinchMeter } from './PinchMeter';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-function statusText(status: HandStatus, hands: number, rotateHand: HandId): string {
+function statusText(status: HandStatus, hands: number, rotateHand: HandId, mode: HandMode): string {
+  if (mode === 'air' && status === 'hover') {
+    return hands >= 2
+      ? 'Hold your hands as if a cube were between them, palms facing each other.'
+      : 'Show both hands, as if holding the cube.';
+  }
   switch (status) {
     case 'off':
       return 'Turn the cube with your hands in front of the webcam.';
@@ -23,6 +29,8 @@ function statusText(status: HandStatus, hands: number, rotateHand: HandId): stri
       return 'Move to turn; keep moving to turn again. Open your fingers to let go.';
     case 'rotating':
       return 'Rotating the cube. Open your hand to let go.';
+    case 'holding':
+      return 'Holding. Turn both hands to turn the cube; roll a wrist or flick an index finger to turn a layer.';
     case 'error':
       return '';
   }
@@ -30,14 +38,23 @@ function statusText(status: HandStatus, hands: number, rotateHand: HandId): stri
 
 /** On/off switch for hand control, with status, rotating-hand choice, tips and errors. */
 export function HandControlToggle() {
-  const { enabled, status, hands, progress, error, seenTips, rotateHand, setEnabled, dismissTips, setRotateHand } =
+  const { enabled, status, hands, progress, error, seenTips, rotateHand, mode, setEnabled, dismissTips, setRotateHand, setMode } =
     useHandStore();
-  const tracking = enabled && ['no-hand', 'hover', 'turning', 'rotating'].includes(status);
-  const tips = [
+  const tracking = enabled && ['no-hand', 'hover', 'turning', 'rotating', 'holding'].includes(status);
+  const airTips = [
+    ['Hold', 'Hands up, palms facing each other, as if a cube were between them.'],
+    ['Turn the cube', 'Turn both hands together. Drop your hands to let go, then grab again to keep turning.'],
+    ['R / R′', 'Roll your right wrist: fingers away from you for R, toward you for R′.'],
+    ['L / L′', 'Roll your left wrist: fingers toward you for L, away from you for L′.'],
+    ['U / U′', 'Flick your right index finger to the left for U, your left index to the right for U′.'],
+    ['Any face', 'Tricks turn whatever face is on that side of the screen, so turn the cube to reach the others.'],
+  ] as const;
+  const pointerTips = [
     ['Turn', 'Pinch a sticker with either hand and move. Keep moving to turn again, move back to undo.'],
     ['Rotate', `Close your ${rotateHand} hand into a fist and move it to rotate the whole cube. Open it to let go.`],
     ['One hand?', 'Works too: pinch to turn, fist to rotate.'],
   ] as const;
+  const tips = mode === 'air' ? airTips : pointerTips;
 
   return (
     <section className="card hand-card" aria-label="Hand control">
@@ -62,7 +79,7 @@ export function HandControlToggle() {
       ) : (
         <p className={`hand-status status-${status}`} aria-live="polite">
           <span className="dot" />
-          {statusText(status, hands, rotateHand)}
+          {statusText(status, hands, rotateHand, mode)}
         </p>
       )}
 
@@ -78,7 +95,7 @@ export function HandControlToggle() {
         </div>
       )}
 
-      {tracking && <PinchMeter rotateHand={rotateHand} />}
+      {tracking && (mode === 'air' ? <AirMeter /> : <PinchMeter rotateHand={rotateHand} />)}
 
       {enabled && !seenTips && (
         <div className="tips">
@@ -94,6 +111,30 @@ export function HandControlToggle() {
       )}
 
       {enabled && (
+        <div className="hand-setting">
+          <span className="muted small">Control</span>
+          <div className="speed" role="group" aria-label="Hand control style">
+            {(
+              [
+                ['air', 'Air cube'],
+                ['pointer', 'Pinch'],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                className={mode === m ? 'is-on' : ''}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {enabled && mode === 'pointer' && (
         <div className="hand-setting">
           <span className="muted small">Fist to rotate</span>
           <div className="speed" role="group" aria-label="Fist to rotate">

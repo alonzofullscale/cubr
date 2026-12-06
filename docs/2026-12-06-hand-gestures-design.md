@@ -74,6 +74,38 @@ cube to reposition it. This replaces the turn/hold roles above:
 - **Feedback:** the cursor grows and turns amber in a fist, green in a pinch; the skeleton uses the
   same colors. The card shows pinch meters for both hands and a fist meter for the rotating hand.
 
+### Air cube (added 2026-12-06)
+
+Third round of feedback, with a video: hold the cube as in real life and turn it with finger tricks,
+no pointing. This is now the default control style ("Air cube"); the pinch style stays as "Pinch".
+
+- **Hold:** both hands up, palms facing each other (the smaller of the two palms' cosines toward the
+  other hand above 0.25 for 3 frames). Let go after 6 frames below 0, or a hand lost for 0.3 s.
+- **Turn the whole cube:** both hands rotating together. Per axis, the rotation both hands share
+  (same direction, the smaller amount) turns the view: yaw and pitch, by orbiting the camera from
+  where it was at the grab. Releasing and grabbing again continues from there.
+- **Finger tricks**, from the real ones:
+
+  | Trick | What the hand does | Move from the front |
+  |---|---|---|
+  | Right wrist rolls the fingers away | layer's front goes up | R (toward you: R') |
+  | Left wrist rolls the fingers toward you | layer's front goes down | L (away: L') |
+  | Right index sweeps the top to the left | top's front goes left | U |
+  | Left index sweeps the top to the right | top's front goes right | U' |
+
+  A wrist roll is that hand's rotation about the screen's x beyond what both hands share; it fires
+  past 35° and re-arms within 15°, so coming back is not the opposite move. A flick is the index tip
+  moving 0.35 hand sizes toward the other hand within 0.15 s, relative to the palm; 0.35 s cooldown,
+  and not while that wrist is rolled.
+- **Any face:** a trick turns the face on that side of the screen at that moment (from the camera's
+  right and up vectors), so after turning the cube the same trick reaches other faces. The tests
+  check this physically in all 24 orientations.
+- **Pose maths:** landmarks go into user space (x right, y up, z toward the user, in image heights);
+  each palm's orientation comes from wrist, index, middle and little knuckles, with the cross
+  product's sign fixed per hand so the normal points out of the palm. Code: `airMath.ts`.
+- **Tuning:** the card shows live meters for palms facing, each wrist's roll and each index sweep,
+  with the trigger marks. Thresholds are first guesses, to be tuned with real hands.
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach

@@ -1,5 +1,9 @@
 import { create } from 'zustand';
+import type { AirMeters, Trick } from './airMath';
 import type { HandEvent, HandId, Point } from './gestureMath';
+
+/** air: hold an imaginary cube and turn it with finger tricks. pointer: pinch stickers. */
+export type HandMode = 'air' | 'pointer';
 
 export type HandStatus =
   | 'off'
@@ -9,6 +13,7 @@ export type HandStatus =
   | 'hover'
   | 'turning'
   | 'rotating'
+  | 'holding'
   | 'error';
 
 interface HandState {
@@ -21,6 +26,7 @@ interface HandState {
   error: string | null;
   /** The gesture tips have been shown once. */
   seenTips: boolean;
+  mode: HandMode;
   /** Which hand rotates the cube with a fist when two are in view. Both hands turn. */
   rotateHand: HandId;
   setEnabled: (enabled: boolean) => void;
@@ -29,10 +35,12 @@ interface HandState {
   fail: (error: string) => void;
   dismissTips: () => void;
   setRotateHand: (hand: HandId) => void;
+  setMode: (mode: HandMode) => void;
 }
 
 const TIPS_KEY = 'cube.handTips.v3';
 const ROTATE_HAND_KEY = 'cube.rotateHand.v1';
+const MODE_KEY = 'cube.handMode.v1';
 const saved = (key: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(key));
 
 export const useHandStore = create<HandState>()((set) => ({
@@ -43,6 +51,7 @@ export const useHandStore = create<HandState>()((set) => ({
   error: null,
   seenTips: saved(TIPS_KEY) === '1',
   rotateHand: saved(ROTATE_HAND_KEY) === 'right' ? 'right' : 'left',
+  mode: saved(MODE_KEY) === 'pointer' ? 'pointer' : 'air',
   setEnabled: (enabled) => set({ enabled, error: null, status: enabled ? 'loading' : 'off', hands: 0 }),
   setStatus: (status, hands = 0) => set((s) => (s.status === status && s.hands === hands ? s : { status, hands })),
   setProgress: (progress) => set({ progress }),
@@ -54,6 +63,10 @@ export const useHandStore = create<HandState>()((set) => ({
   setRotateHand: (rotateHand) => {
     localStorage.setItem(ROTATE_HAND_KEY, rotateHand);
     set({ rotateHand });
+  },
+  setMode: (mode) => {
+    localStorage.setItem(MODE_KEY, mode);
+    set({ mode });
   },
 }));
 
@@ -75,6 +88,12 @@ export const handInput = {
   pinch: none<number>(),
   /** Latest fingertip-to-palm distance of each hand in hand sizes, or null. */
   curl: none<number>(),
+  /** Air cube: finger tricks waiting for the scene to turn them into moves. */
+  tricks: [] as Trick[],
+  /** Air cube: whole-cube turn since it was grabbed, or null when not holding. */
+  view: null as { yaw: number; pitch: number } | null,
+  /** Air cube: live readings for the meters. */
+  air: null as AirMeters | null,
   /** Hands in view. */
   hands: 0,
   /** Hand detections per second. */
@@ -87,6 +106,9 @@ export function resetHandInput() {
   handInput.overCube = { left: false, right: false };
   handInput.pinch = none();
   handInput.curl = none();
+  handInput.tricks.length = 0;
+  handInput.view = null;
+  handInput.air = null;
   handInput.hands = 0;
   handInput.fps = 0;
 }
