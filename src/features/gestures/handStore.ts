@@ -30,6 +30,8 @@ interface HandState {
   mode: HandMode;
   /** Which hand rotates the cube with a fist when two are in view. Both hands turn. */
   rotateHand: HandId;
+  /** The camera preview is shown large (the default), or shrunk out of the way. */
+  bigCamera: boolean;
   setEnabled: (enabled: boolean) => void;
   setStatus: (status: HandStatus, hands?: number) => void;
   setProgress: (progress: number) => void;
@@ -37,11 +39,13 @@ interface HandState {
   dismissTips: () => void;
   setRotateHand: (hand: HandId) => void;
   setMode: (mode: HandMode) => void;
+  setBigCamera: (big: boolean) => void;
 }
 
 const TIPS_KEY = 'cube.handTips.v3';
 const ROTATE_HAND_KEY = 'cube.rotateHand.v1';
 const MODE_KEY = 'cube.handMode.v1';
+const CAMERA_KEY = 'cube.bigCamera.v1';
 const saved = (key: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(key));
 
 export const useHandStore = create<HandState>()((set) => ({
@@ -53,6 +57,7 @@ export const useHandStore = create<HandState>()((set) => ({
   seenTips: saved(TIPS_KEY) === '1',
   rotateHand: saved(ROTATE_HAND_KEY) === 'right' ? 'right' : 'left',
   mode: saved(MODE_KEY) === 'pointer' ? 'pointer' : 'air',
+  bigCamera: saved(CAMERA_KEY) !== '0',
   setEnabled: (enabled) => set({ enabled, error: null, status: enabled ? 'loading' : 'off', hands: 0 }),
   setStatus: (status, hands = 0) => set((s) => (s.status === status && s.hands === hands ? s : { status, hands })),
   setProgress: (progress) => set({ progress }),
@@ -68,6 +73,10 @@ export const useHandStore = create<HandState>()((set) => ({
   setMode: (mode) => {
     localStorage.setItem(MODE_KEY, mode);
     set({ mode });
+  },
+  setBigCamera: (bigCamera) => {
+    localStorage.setItem(CAMERA_KEY, bigCamera ? '1' : '0');
+    set({ bigCamera });
   },
 }));
 
