@@ -12,17 +12,17 @@ export function HandLayer({ active }: { active: boolean }) {
   const enabled = useHandStore((s) => s.enabled);
   const video = useRef<HTMLVideoElement>(null);
   const skeleton = useRef<HTMLCanvasElement>(null);
-  const turn = useRef<HTMLDivElement>(null);
-  const hold = useRef<HTMLDivElement>(null);
-  const refs = useMemo(() => ({ video, skeleton, cursors: { turn, hold } }), []);
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  const refs = useMemo(() => ({ video, skeleton, cursors: { left, right } }), []);
 
   useHandControl(active, refs);
 
   if (!enabled || !active) return null;
   return (
     <>
-      <HandCursor ref={hold} role="hold" />
-      <HandCursor ref={turn} role="turn" />
+      <HandCursor ref={left} hand="left" />
+      <HandCursor ref={right} hand="right" />
       <CameraBubble videoRef={video} skeletonRef={skeleton} />
     </>
   );

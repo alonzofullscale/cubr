@@ -15,7 +15,9 @@ export interface Point {
 const WRIST = 0;
 const THUMB_TIP = 4;
 const INDEX_TIP = 8;
+const PALM = [0, 5, 9, 13, 17]; // wrist and the four knuckles
 const MIDDLE_KNUCKLE = 9;
+const CURL_TIPS = [12, 16, 20]; // middle, ring and little fingertips
 
 /**
  * Pinch closes below this fraction of the hand size and opens above the second one.
@@ -24,21 +26,36 @@ const MIDDLE_KNUCKLE = 9;
  */
 export const PINCH_CLOSE = 0.4;
 export const PINCH_OPEN = 0.6;
-/** Consecutive closed frames needed before a pinch counts. */
-export const PINCH_CONFIRM_FRAMES = 2;
-/** How long the hand may vanish mid-pinch before the grab is released. */
+/**
+ * Fist closes when the middle, ring and little fingertips come within this many hand
+ * sizes of the palm center, and opens again above the second value. An open hand reads
+ * about 1.2–1.4; a pinch with relaxed fingers stays well above the fist range.
+ */
+export const FIST_CLOSE = 0.55;
+export const FIST_OPEN = 0.75;
+/** Consecutive frames a new grip must hold before it counts. */
+export const CONFIRM_FRAMES = 2;
+/** How long a hand may vanish mid-grip before the grip is released. */
 export const LOST_GRACE_S = 0.2;
 /** Fraction of the camera frame, centered, that maps onto the whole viewport. */
 export const ACTIVE_AREA = 0.7;
 
 const dist = (a: Landmark, b: Landmark) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const mean = (ps: Landmark[]): Landmark => ({
+  x: ps.reduce((s, p) => s + p.x, 0) / ps.length,
+  y: ps.reduce((s, p) => s + p.y, 0) / ps.length,
+});
 
 export interface HandFeatures {
-  /** Thumb-index distance divided by hand size, so it does not depend on distance from the camera. */
+  /** Thumb-index distance in hand sizes, so it does not depend on distance from the camera. */
   pinch: number;
+  /** Mean distance of the middle, ring and little fingertips from the palm center, in hand sizes. */
+  curl: number;
   /** Midpoint of thumb and index tips in viewport coordinates (mirrored, active area applied). */
   cursor: Point;
+  /** Palm center in viewport coordinates: the grab point of a fist. */
+  palm: Point;
   /** Wrist position across the mirrored picture, 0 (user's left) to 1 (user's right). */
   side: number;
 }
@@ -56,9 +73,12 @@ export function handFeatures(landmarks: readonly Landmark[]): HandFeatures {
   const size = dist(landmarks[WRIST], landmarks[MIDDLE_KNUCKLE]) || 1e-6;
   const thumb = landmarks[THUMB_TIP];
   const index = landmarks[INDEX_TIP];
+  const palm = mean(PALM.map((i) => landmarks[i]));
   return {
     pinch: dist(thumb, index) / size,
-    cursor: toViewport({ x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2 }),
+    curl: CURL_TIPS.reduce((s, i) => s + dist(landmarks[i], palm), 0) / CURL_TIPS.length / size,
+    cursor: toViewport(mean([thumb, index])),
+    palm: toViewport(palm),
     side: 1 - landmarks[WRIST].x,
   };
 }
@@ -105,103 +125,159 @@ export class OneEuroFilter {
   }
 }
 
-export type GesturePhase = 'none' | 'hover' | 'pinched';
+/* ---------- One hand ---------- */
+
+/** pinch: turns a layer. fist: grabs the whole cube to rotate it. */
+export type Grip = 'pinch' | 'fist';
+export type GesturePhase = 'none' | 'hover' | Grip;
+
+/** What one hand looks like in one frame (cursor points already smoothed). */
+export interface HandFrame {
+  pinch: number;
+  curl: number;
+  cursor: Point;
+  palm: Point;
+}
 
 export interface GestureState {
   phase: GesturePhase;
-  closedFrames: number;
-  /** Time the hand disappeared while pinched, or null. */
+  /** Grip seen in recent frames but not yet confirmed. */
+  candidate: Grip | null;
+  frames: number;
+  /** Time the hand disappeared while gripping, or null. */
   lostAt: number | null;
+  /** Where this hand points: the pinch point, or the palm while in a fist. */
   cursor: Point | null;
 }
 
 export type GestureEvent =
-  | { type: 'down'; at: Point }
-  | { type: 'move'; at: Point }
-  | { type: 'up' };
+  | { type: 'down'; grip: Grip; at: Point }
+  | { type: 'move'; grip: Grip; at: Point }
+  | { type: 'up'; grip: Grip };
 
-export const INITIAL_GESTURE: GestureState = { phase: 'none', closedFrames: 0, lostAt: null, cursor: null };
+export const INITIAL_GESTURE: GestureState = { phase: 'none', candidate: null, frames: 0, lostAt: null, cursor: null };
+
+/** The grip a hand shows this frame. A fist also closes thumb and index, so it is checked first. */
+function gripOf(hand: HandFrame, current: GesturePhase): Grip | null {
+  const fist = hand.curl < (current === 'fist' ? FIST_OPEN : FIST_CLOSE);
+  if (fist) return 'fist';
+  if (current === 'fist') return null;
+  return hand.pinch < (current === 'pinch' ? PINCH_OPEN : PINCH_CLOSE) ? 'pinch' : null;
+}
+
+const pointOf = (hand: HandFrame, grip: Grip | null) => (grip === 'fist' ? hand.palm : hand.cursor);
 
 /**
- * Advance the gesture state by one camera frame. `hand` is null when no hand is seen.
- * Returns the new state and the down/move/up events for the drag controller.
+ * Advance one hand by one camera frame. `hand` is null when it is not seen.
+ * Returns the new state and the down/move/up events for its grip.
  */
 export function stepGesture(
   state: GestureState,
-  hand: { pinch: number; cursor: Point } | null,
+  hand: HandFrame | null,
   t: number,
 ): { state: GestureState; events: GestureEvent[] } {
+  const gripping = state.phase === 'pinch' || state.phase === 'fist' ? state.phase : null;
+
   if (!hand) {
-    if (state.phase !== 'pinched') return { state: { ...INITIAL_GESTURE }, events: [] };
+    if (!gripping) return { state: { ...INITIAL_GESTURE }, events: [] };
     const lostAt = state.lostAt ?? t;
-    if (t - lostAt > LOST_GRACE_S) return { state: { ...INITIAL_GESTURE }, events: [{ type: 'up' }] };
+    if (t - lostAt > LOST_GRACE_S) return { state: { ...INITIAL_GESTURE }, events: [{ type: 'up', grip: gripping }] };
     return { state: { ...state, lostAt }, events: [] };
   }
 
-  const at = hand.cursor;
-  if (state.phase === 'pinched') {
-    if (hand.pinch > PINCH_OPEN) {
-      return { state: { phase: 'hover', closedFrames: 0, lostAt: null, cursor: at }, events: [{ type: 'up' }] };
-    }
-    return { state: { ...state, lostAt: null, cursor: at }, events: [{ type: 'move', at }] };
+  const grip = gripOf(hand, state.phase);
+
+  // Holding a grip: keep it while it lasts.
+  if (gripping && grip === gripping) {
+    const at = pointOf(hand, grip);
+    return { state: { ...state, lostAt: null, cursor: at }, events: [{ type: 'move', grip, at }] };
   }
 
-  const closedFrames = hand.pinch < PINCH_CLOSE ? state.closedFrames + 1 : 0;
-  if (closedFrames >= PINCH_CONFIRM_FRAMES) {
-    return { state: { phase: 'pinched', closedFrames, lostAt: null, cursor: at }, events: [{ type: 'down', at }] };
+  // Not holding (or the grip just ended): a new grip must show for a few frames.
+  const events: GestureEvent[] = gripping ? [{ type: 'up', grip: gripping }] : [];
+  const frames = grip && grip === state.candidate ? state.frames + 1 : grip ? 1 : 0;
+  if (grip && frames >= CONFIRM_FRAMES) {
+    const at = pointOf(hand, grip);
+    events.push({ type: 'down', grip, at });
+    return { state: { phase: grip, candidate: grip, frames, lostAt: null, cursor: at }, events };
   }
-  return { state: { phase: 'hover', closedFrames, lostAt: null, cursor: at }, events: [] };
+  return {
+    state: { phase: 'hover', candidate: grip, frames, lostAt: null, cursor: hand.cursor },
+    events,
+  };
 }
 
 /* ---------- Two hands ---------- */
 
-/** turn: turns layers (and orbits when it is the only hand). hold: rotates the whole cube. */
-export type Role = 'turn' | 'hold';
-export type TurnHand = 'right' | 'left';
-
-export type RoleEvent = GestureEvent & { hand: Role };
+export type HandId = 'left' | 'right';
+export type HandEvent = GestureEvent & { hand: HandId };
 
 export interface HandsState {
-  turn: GestureState;
-  hold: GestureState;
+  left: GestureState;
+  right: GestureState;
   /** Hands seen in the last frame. */
   count: number;
 }
 
-export const INITIAL_HANDS: HandsState = { turn: INITIAL_GESTURE, hold: INITIAL_GESTURE, count: 0 };
+export const INITIAL_HANDS: HandsState = { left: INITIAL_GESTURE, right: INITIAL_GESTURE, count: 0 };
 
 /**
- * Give each hand a role by where it is in the picture, not by the model's left/right
- * label (which flips with a mirrored camera). One hand is always the turning hand.
+ * Which hand is which, by where it is in the mirrored picture (the model's own left/right
+ * label flips with a mirrored camera). A hand on its own keeps the slot it already had.
  */
-export function assignRoles<T extends { side: number }>(hands: readonly T[], turnHand: TurnHand) {
-  if (hands.length === 0) return { turn: null, hold: null };
-  if (hands.length === 1) return { turn: hands[0], hold: null };
-  const [left, right] = [...hands].sort((a, b) => a.side - b.side);
-  return turnHand === 'right' ? { turn: right, hold: left } : { turn: left, hold: right };
+export function assignHands<T extends { side: number }>(
+  hands: readonly T[],
+  prev: HandsState,
+): Record<HandId, T | null> {
+  if (hands.length === 0) return { left: null, right: null };
+  if (hands.length === 1) {
+    const sticky: HandId | null =
+      prev.left.phase !== 'none' && prev.right.phase === 'none'
+        ? 'left'
+        : prev.right.phase !== 'none' && prev.left.phase === 'none'
+          ? 'right'
+          : null;
+    const id = sticky ?? (hands[0].side < 0.5 ? 'left' : 'right');
+    return id === 'left' ? { left: hands[0], right: null } : { left: null, right: hands[0] };
+  }
+  const [a, b] = [...hands].sort((p, q) => p.side - q.side);
+  return { left: a, right: b };
 }
 
 /**
- * Advance both hands by one frame. While the holding hand is pinched it wins: the turning
- * hand's grab is released and its events are dropped until it pinches again.
+ * Advance both hands by one frame. Both hands turn layers with a pinch. A fist grabs the
+ * whole cube, but only on `rotateHand` (or on a hand that is alone). While a fist holds
+ * the cube, pinches are released and ignored until they pinch again.
  */
 export function stepHands(
   state: HandsState,
-  hands: readonly { pinch: number; cursor: Point; side: number }[],
+  hands: readonly (HandFrame & { side: number })[],
   t: number,
-  turnHand: TurnHand,
-): { state: HandsState; events: RoleEvent[] } {
-  const roles = assignRoles(hands, turnHand);
-  const hold = stepGesture(state.hold, roles.hold, t);
-  const turn = stepGesture(state.turn, roles.turn, t);
-  const events: RoleEvent[] = hold.events.map((e) => ({ ...e, hand: 'hold' as const }));
+  rotateHand: HandId,
+): { state: HandsState; events: HandEvent[] } {
+  const assigned = assignHands(hands, state);
+  const next: HandsState = { left: state.left, right: state.right, count: hands.length };
+  const pinchEvents: HandEvent[] = [];
+  const fistEvents: HandEvent[] = [];
 
-  if (hold.state.phase === 'pinched') {
-    if (hold.events.some((e) => e.type === 'down') && state.turn.phase === 'pinched') {
-      events.push({ type: 'up', hand: 'turn' });
+  for (const id of ['left', 'right'] as const) {
+    const r = stepGesture(state[id], assigned[id], t);
+    next[id] = r.state;
+    const fistAllowed = id === rotateHand || hands.length === 1;
+    for (const e of r.events) {
+      if (e.grip === 'pinch') pinchEvents.push({ ...e, hand: id });
+      else if (fistAllowed) fistEvents.push({ ...e, hand: id });
     }
-  } else {
-    events.push(...turn.events.map((e) => ({ ...e, hand: 'turn' as const })));
   }
-  return { state: { turn: turn.state, hold: hold.state, count: hands.length }, events };
+
+  const rotating = (['left', 'right'] as const).some(
+    (id) => next[id].phase === 'fist' && (id === rotateHand || hands.length === 1),
+  );
+  if (!rotating) return { state: next, events: [...fistEvents, ...pinchEvents] };
+
+  // A fist holds the cube: release pinches that were turning and drop the rest.
+  const release: HandEvent[] = (['left', 'right'] as const)
+    .filter((id) => state[id].phase === 'pinch' && fistEvents.some((e) => e.type === 'down'))
+    .map((id) => ({ type: 'up', grip: 'pinch', hand: id }));
+  return { state: next, events: [...fistEvents, ...release] };
 }

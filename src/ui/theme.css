@@ -692,11 +692,13 @@ button {
 .hand-status.status-hover .dot {
   background: var(--accent);
 }
-.hand-status.status-pinched .dot {
+.hand-status.status-turning .dot,
+.hand-status.status-rotating .dot {
   background: var(--green);
 }
 .hand-status.status-hover,
-.hand-status.status-pinched {
+.hand-status.status-turning,
+.hand-status.status-rotating {
   color: var(--text);
 }
 
@@ -781,7 +783,7 @@ button {
 
 .meter-row {
   display: grid;
-  grid-template-columns: 92px 1fr 36px;
+  grid-template-columns: 84px 1fr;
   align-items: center;
   gap: 8px;
 }
@@ -791,12 +793,7 @@ button {
   white-space: nowrap;
 }
 
-.meter-value {
-  color: var(--muted);
-  text-align: right;
-}
-
-.meter-hold .meter-fill {
+.meter-curl .meter-fill {
   background: #f5b83d;
 }
 
@@ -861,21 +858,17 @@ button {
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
-.hand-cursor-hold {
-  border-color: #f5b83d;
-  border-style: dashed;
-}
-
-.hand-cursor-hold.is-pinched {
-  border-style: solid;
-  border-color: #f5b83d;
-  background: rgba(245, 184, 61, 0.35);
-}
-
-.hand-cursor-turn.is-pinched {
+.hand-cursor.is-pinched {
   scale: 0.8;
   border-color: var(--green);
   background: rgba(45, 190, 108, 0.35);
+}
+
+/* A fist grabs the whole cube: bigger, amber, filled. */
+.hand-cursor.is-fist {
+  scale: 1.5;
+  border-color: #f5b83d;
+  background: rgba(245, 184, 61, 0.35);
 }
 
 /* ---------- Mobile ---------- */

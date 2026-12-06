@@ -1,12 +1,11 @@
 import { Button } from '../../ui/Button';
-import type { TurnHand } from './gestureMath';
+import type { HandId } from './gestureMath';
 import { useHandStore, type HandStatus } from './handStore';
 import { PinchMeter } from './PinchMeter';
 
-const other = (hand: TurnHand): TurnHand => (hand === 'right' ? 'left' : 'right');
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-function statusText(status: HandStatus, hands: number, turnHand: TurnHand): string {
+function statusText(status: HandStatus, hands: number, rotateHand: HandId): string {
   switch (status) {
     case 'off':
       return 'Turn the cube with your hands in front of the webcam.';
@@ -18,26 +17,26 @@ function statusText(status: HandStatus, hands: number, turnHand: TurnHand): stri
       return 'Show your hands to the camera.';
     case 'hover':
       return hands >= 2
-        ? `${cap(turnHand)} hand: pinch a sticker to turn. ${cap(other(turnHand))} hand: pinch to rotate.`
-        : 'Pinch a sticker and move to turn. Bring in your other hand to rotate.';
-    case 'pinched':
+        ? `Pinch a sticker with either hand to turn. Close your ${rotateHand} hand to grab and rotate the cube.`
+        : 'Pinch a sticker to turn. Make a fist to grab and rotate the cube.';
+    case 'turning':
       return 'Move to turn; keep moving to turn again. Open your fingers to let go.';
-    case 'holding':
-      return 'Rotating the cube. Open your fingers to let go.';
+    case 'rotating':
+      return 'Rotating the cube. Open your hand to let go.';
     case 'error':
       return '';
   }
 }
 
-/** On/off switch for hand control, with status, turning-hand choice, tips and errors. */
+/** On/off switch for hand control, with status, rotating-hand choice, tips and errors. */
 export function HandControlToggle() {
-  const { enabled, status, hands, progress, error, seenTips, turnHand, setEnabled, dismissTips, setTurnHand } =
+  const { enabled, status, hands, progress, error, seenTips, rotateHand, setEnabled, dismissTips, setRotateHand } =
     useHandStore();
-  const tracking = enabled && ['no-hand', 'hover', 'pinched', 'holding'].includes(status);
+  const tracking = enabled && ['no-hand', 'hover', 'turning', 'rotating'].includes(status);
   const tips = [
-    ['Turn', `${cap(turnHand)} hand: pinch a sticker and move. Keep moving to turn again, move back to undo.`],
-    ['Rotate', `${cap(other(turnHand))} hand: pinch anywhere and move to rotate the whole cube.`],
-    ['One hand?', 'Works too: pinch empty space to rotate, a sticker to turn.'],
+    ['Turn', 'Pinch a sticker with either hand and move. Keep moving to turn again, move back to undo.'],
+    ['Rotate', `Close your ${rotateHand} hand into a fist and move it to rotate the whole cube. Open it to let go.`],
+    ['One hand?', 'Works too: pinch to turn, fist to rotate.'],
   ] as const;
 
   return (
@@ -63,7 +62,7 @@ export function HandControlToggle() {
       ) : (
         <p className={`hand-status status-${status}`} aria-live="polite">
           <span className="dot" />
-          {statusText(status, hands, turnHand)}
+          {statusText(status, hands, rotateHand)}
         </p>
       )}
 
@@ -79,7 +78,7 @@ export function HandControlToggle() {
         </div>
       )}
 
-      {tracking && <PinchMeter turnHand={turnHand} />}
+      {tracking && <PinchMeter rotateHand={rotateHand} />}
 
       {enabled && !seenTips && (
         <div className="tips">
@@ -96,15 +95,15 @@ export function HandControlToggle() {
 
       {enabled && (
         <div className="hand-setting">
-          <span className="muted small">Turning hand</span>
-          <div className="speed" role="group" aria-label="Turning hand">
+          <span className="muted small">Fist to rotate</span>
+          <div className="speed" role="group" aria-label="Fist to rotate">
             {(['left', 'right'] as const).map((h) => (
               <button
                 key={h}
                 type="button"
-                className={turnHand === h ? 'is-on' : ''}
-                aria-pressed={turnHand === h}
-                onClick={() => setTurnHand(h)}
+                className={rotateHand === h ? 'is-on' : ''}
+                aria-pressed={rotateHand === h}
+                onClick={() => setRotateHand(h)}
               >
                 {cap(h)}
               </button>

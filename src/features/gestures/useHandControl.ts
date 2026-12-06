@@ -3,13 +3,13 @@ import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
 import {
   INITIAL_HANDS,
   OneEuroFilter,
-  assignRoles,
+  assignHands,
   handFeatures,
   stepHands,
-  type HandFeatures,
+  type HandId,
   type HandsState,
   type Landmark,
-  type Role,
+  type Point,
 } from './gestureMath';
 import { handInput, resetHandInput, useHandStore, type HandStatus } from './handStore';
 import { createHandTracker, type HandTracker } from './handTracker';
@@ -17,7 +17,7 @@ import { createHandTracker, type HandTracker } from './handTracker';
 export interface HandControlRefs {
   video: RefObject<HTMLVideoElement | null>;
   skeleton: RefObject<HTMLCanvasElement | null>;
-  cursors: Record<Role, RefObject<HTMLDivElement | null>>;
+  cursors: Record<HandId, RefObject<HTMLDivElement | null>>;
 }
 
 // Finger bones between MediaPipe landmark indices.
@@ -29,8 +29,8 @@ const BONES: [number, number][] = [
   [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
 ];
 
-const ROLE_COLOR: Record<Role, string> = { turn: '#4C8DFF', hold: '#F5B83D' };
-const PINCHED_COLOR = '#2DBE6C';
+const HANDS: HandId[] = ['left', 'right'];
+const COLOR = { hover: '#4C8DFF', pinch: '#2DBE6C', fist: '#F5B83D' };
 
 function drawSkeleton(canvas: HTMLCanvasElement, hands: { landmarks: Landmark[]; color: string }[]) {
   const ctx = canvas.getContext('2d');
@@ -55,23 +55,50 @@ function drawSkeleton(canvas: HTMLCanvasElement, hands: { landmarks: Landmark[];
   }
 }
 
-function placeCursor(el: HTMLDivElement, role: Role, pinched: boolean) {
+type Grip = 'hover' | 'pinch' | 'fist';
+
+function placeCursor(el: HTMLDivElement, id: HandId, grip: Grip) {
   const parent = el.parentElement;
-  const c = handInput.cursors[role];
+  const c = handInput.cursors[id];
   if (!parent || !c) {
     el.hidden = true;
     return;
   }
   el.hidden = false;
   el.style.transform = `translate(${c.x * parent.clientWidth}px, ${c.y * parent.clientHeight}px)`;
-  el.classList.toggle('is-pinched', pinched);
-  if (role === 'turn') el.classList.toggle('is-over', handInput.overCube);
+  el.classList.toggle('is-pinched', grip === 'pinch');
+  el.classList.toggle('is-fist', grip === 'fist');
+  el.classList.toggle('is-over', grip === 'hover' && handInput.overCube[id]);
 }
 
-function statusOf(state: HandsState): HandStatus {
-  if (state.count === 0) return 'no-hand';
-  if (state.hold.phase === 'pinched') return 'holding';
-  return state.turn.phase === 'pinched' ? 'pinched' : 'hover';
+/** Per hand: what its grip does right now. A fist on the hand that may not rotate does nothing. */
+function gripsOf(state: HandsState, rotateHand: HandId): Record<HandId, Grip> {
+  const of = (id: HandId): Grip => {
+    const phase = state[id].phase;
+    if (phase === 'pinch') return 'pinch';
+    if (phase === 'fist' && (id === rotateHand || state.count === 1)) return 'fist';
+    return 'hover';
+  };
+  return { left: of('left'), right: of('right') };
+}
+
+function statusOf(count: number, grips: Record<HandId, Grip>): HandStatus {
+  if (count === 0) return 'no-hand';
+  if (grips.left === 'fist' || grips.right === 'fist') return 'rotating';
+  return grips.left === 'pinch' || grips.right === 'pinch' ? 'turning' : 'hover';
+}
+
+/** A pair of One Euro filters for one point. */
+class PointFilter {
+  private x = new OneEuroFilter();
+  private y = new OneEuroFilter();
+  filter(p: Point, t: number): Point {
+    return { x: this.x.filter(p.x, t), y: this.y.filter(p.y, t) };
+  }
+  reset() {
+    this.x.reset();
+    this.y.reset();
+  }
 }
 
 /**
@@ -110,9 +137,9 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
     })();
 
     function run(video: HTMLVideoElement, t: HandTracker) {
-      const filters: Record<Role, [OneEuroFilter, OneEuroFilter]> = {
-        turn: [new OneEuroFilter(), new OneEuroFilter()],
-        hold: [new OneEuroFilter(), new OneEuroFilter()],
+      const filters = {
+        left: { cursor: new PointFilter(), palm: new PointFilter() },
+        right: { cursor: new PointFilter(), palm: new PointFilter() },
       };
       let hands: HandsState = INITIAL_HANDS;
       let lastVideoTime = -1;
@@ -129,6 +156,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
         lastVideoTime = video.currentTime;
         const now = performance.now();
+        const s = now / 1000;
         let detected: Landmark[][];
         try {
           detected = t.detect(video, now);
@@ -142,47 +170,46 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         if (lastDetect) handInput.fps = 0.9 * handInput.fps + 0.1 * (1000 / (now - lastDetect));
         lastDetect = now;
 
-        // Smooth each hand's cursor with the filter of the role it has this frame.
-        const turnHand = useHandStore.getState().turnHand;
+        // Smooth each hand with the filters of the slot it has this frame. stepHands assigns
+        // slots the same way from the same state, so filters and gestures stay paired.
+        const rotateHand = useHandStore.getState().rotateHand;
         const seen = detected.map((landmarks) => ({ landmarks, ...handFeatures(landmarks) }));
-        const roles = assignRoles(seen, turnHand);
-        const smoothed: HandFeatures[] = [];
-        for (const role of ['turn', 'hold'] as const) {
-          const hand = roles[role];
-          const [fx, fy] = filters[role];
-          handInput.pinch[role] = hand?.pinch ?? null;
+        const slots = assignHands(seen, hands);
+        const smoothed = [];
+        for (const id of HANDS) {
+          const hand = slots[id];
+          const f = filters[id];
+          handInput.pinch[id] = hand?.pinch ?? null;
+          handInput.curl[id] = hand?.curl ?? null;
           if (!hand) {
-            fx.reset();
-            fy.reset();
+            f.cursor.reset();
+            f.palm.reset();
             continue;
           }
-          smoothed.push({
-            ...hand,
-            cursor: { x: fx.filter(hand.cursor.x, now / 1000), y: fy.filter(hand.cursor.y, now / 1000) },
-          });
+          smoothed.push({ ...hand, cursor: f.cursor.filter(hand.cursor, s), palm: f.palm.filter(hand.palm, s) });
         }
 
-        const step = stepHands(hands, smoothed, now / 1000, turnHand);
+        const step = stepHands(hands, smoothed, s, rotateHand);
         hands = step.state;
         handInput.events.push(...step.events);
         handInput.hands = hands.count;
-        handInput.cursors = { turn: hands.turn.cursor, hold: hands.hold.cursor };
+        handInput.cursors = { left: hands.left.cursor, right: hands.right.cursor };
+        const grips = gripsOf(hands, rotateHand);
 
         if (skeleton) {
           drawSkeleton(
             skeleton,
-            (['turn', 'hold'] as const).flatMap((role) => {
-              const hand = roles[role];
-              if (!hand) return [];
-              return [{ landmarks: hand.landmarks, color: hands[role].phase === 'pinched' ? PINCHED_COLOR : ROLE_COLOR[role] }];
+            HANDS.flatMap((id) => {
+              const hand = slots[id];
+              return hand ? [{ landmarks: hand.landmarks, color: COLOR[grips[id]] }] : [];
             }),
           );
         }
-        for (const role of ['turn', 'hold'] as const) {
-          const el = refs.cursors[role].current;
-          if (el) placeCursor(el, role, hands[role].phase === 'pinched');
+        for (const id of HANDS) {
+          const el = refs.cursors[id].current;
+          if (el) placeCursor(el, id, grips[id]);
         }
-        setStatus(statusOf(hands), hands.count);
+        setStatus(statusOf(hands.count, grips), hands.count);
       };
       tick();
     }
@@ -195,7 +222,11 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       if (refs.video.current) refs.video.current.srcObject = null;
       // Let go of any grab in progress.
       resetHandInput();
-      handInput.events.push({ type: 'up', hand: 'turn' }, { type: 'up', hand: 'hold' });
+      handInput.events.push(
+        { type: 'up', grip: 'pinch', hand: 'left' },
+        { type: 'up', grip: 'pinch', hand: 'right' },
+        { type: 'up', grip: 'fist', hand: 'left' },
+      );
       // Still enabled but no longer active (e.g. Learn left "Try it"): paused, not off.
       if (useHandStore.getState().status !== 'error') setStatus(useHandStore.getState().enabled ? 'paused' : 'off');
     };

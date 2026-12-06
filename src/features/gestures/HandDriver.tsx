@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react';
 import { Spherical, Vector3, type Camera } from 'three';
 import { createDragController, type DragController } from '../../scene/dragController';
 import { useCubeContext } from '../../scene/Cube';
-import type { Role } from './gestureMath';
+import type { HandId } from './gestureMath';
 import { handInput } from './handStore';
 
 interface Controls {
@@ -17,6 +17,7 @@ const HAND_SNAP_RADIUS = 60;
 const HAND_REPEAT_DISTANCE = 70;
 
 const ORIGIN = new Vector3();
+const HANDS: HandId[] = ['left', 'right'];
 
 /** Orbit the camera around the controls' target by a pixel drag, like OrbitControls does. */
 function orbit(camera: Camera, controls: Controls | null, dx: number, dy: number, height: number) {
@@ -32,8 +33,8 @@ function orbit(camera: Camera, controls: Controls | null, dx: number, dy: number
 
 /**
  * Child of <Cube>: applies hand gesture events to the cube once per rendered frame.
- * The turning hand uses the same drag controller as the mouse (with snapping and
- * repeat turns); the holding hand only rotates the view.
+ * Each hand's pinch drives its own drag controller, the same one the mouse uses (with
+ * snapping and repeat turns). A fist drives one more controller that only rotates the view.
  */
 export function HandDriver() {
   const { cubiesRef, onMove } = useCubeContext();
@@ -45,27 +46,27 @@ export function HandDriver() {
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
-  const drags = useMemo((): Record<Role, DragController> => {
-    const rotate = (dx: number, dy: number) => orbit(camera, controls, dx, dy, sizeRef.current.height);
-    return {
-      turn: createDragController({
+  const drags = useMemo(() => {
+    const turn = (): DragController =>
+      createDragController({
         camera,
         size: () => sizeRef.current,
         cubies: () => cubiesRef.current,
         onMove: (m) => onMoveRef.current?.(m),
-        // Alone, the turning hand also rotates the view from empty space; with a
-        // holding hand in view, rotating is that hand's job.
-        onOrbit: (dx, dy) => handInput.hands <= 1 && rotate(dx, dy),
+        // No onOrbit: a pinch in empty space does nothing; rotating is the fist's job.
         threshold: HAND_THRESHOLD,
         snapRadius: HAND_SNAP_RADIUS,
         repeatDistance: HAND_REPEAT_DISTANCE,
-      }),
-      hold: createDragController({
+      });
+    return {
+      left: turn(),
+      right: turn(),
+      rotate: createDragController({
         camera,
         size: () => sizeRef.current,
         cubies: () => null, // never grabs a sticker: every grab rotates
         onMove: () => {},
-        onOrbit: rotate,
+        onOrbit: (dx, dy) => orbit(camera, controls, dx, dy, sizeRef.current.height),
       }),
     };
   }, [camera, controls, cubiesRef]);
@@ -73,20 +74,23 @@ export function HandDriver() {
   useFrame(() => {
     const events = handInput.events.splice(0);
     if (!onMoveRef.current) {
-      drags.turn.up();
-      drags.hold.up();
-      handInput.overCube = false;
+      drags.left.up();
+      drags.right.up();
+      drags.rotate.up();
+      handInput.overCube = { left: false, right: false };
       return;
     }
     const { width, height } = sizeRef.current;
     for (const e of events) {
-      const drag = drags[e.hand];
+      const drag = e.grip === 'fist' ? drags.rotate : drags[e.hand];
       if (e.type === 'up') drag.up();
       else if (e.type === 'down') drag.down(e.at.x * width, e.at.y * height);
       else drag.move(e.at.x * width, e.at.y * height);
     }
-    const c = handInput.cursors.turn;
-    handInput.overCube = c ? drags.turn.isOverCube(c.x * width, c.y * height) : false;
+    for (const id of HANDS) {
+      const c = handInput.cursors[id];
+      handInput.overCube[id] = c ? drags[id].isOverCube(c.x * width, c.y * height) : false;
+    }
   });
 
   return null;

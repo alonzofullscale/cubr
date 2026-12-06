@@ -2,48 +2,66 @@ import { describe, expect, it } from 'vitest';
 import {
   INITIAL_GESTURE,
   INITIAL_HANDS,
-  assignRoles,
-  stepHands,
   LOST_GRACE_S,
   OneEuroFilter,
+  assignHands,
   handFeatures,
   stepGesture,
+  stepHands,
   toViewport,
-  type GestureEvent,
   type GestureState,
+  type HandFrame,
+  type HandId,
+  type HandsState,
   type Landmark,
 } from './gestureMath';
 
-/** 21 landmarks: wrist at (0.5, 0.8), middle knuckle 0.2 above, thumb and index tips `gap` apart. */
-function hand(gap: number, cx = 0.5, cy = 0.4): Landmark[] {
+/**
+ * 21 landmarks: hand size 0.2 (wrist to middle knuckle), thumb and index tips `gap`
+ * apart, middle/ring/little tips `curl` hand sizes from the palm center.
+ */
+function hand({ gap = 0.2, curl = 1.3, cx = 0.5, cy = 0.35 } = {}): Landmark[] {
   const lm: Landmark[] = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6 }));
   lm[0] = { x: 0.5, y: 0.8 };
+  lm[5] = { x: 0.44, y: 0.62 };
   lm[9] = { x: 0.5, y: 0.6 };
+  lm[13] = { x: 0.56, y: 0.62 };
+  lm[17] = { x: 0.6, y: 0.65 };
+  const palm = { x: (0.5 + 0.44 + 0.5 + 0.56 + 0.6) / 5, y: (0.8 + 0.62 + 0.6 + 0.62 + 0.65) / 5 };
+  for (const i of [12, 16, 20]) lm[i] = { x: palm.x, y: palm.y - curl * 0.2 };
   lm[4] = { x: cx - gap / 2, y: cy };
   lm[8] = { x: cx + gap / 2, y: cy };
   return lm;
 }
 
-/** Feed pinch ratios (null = hand lost) at 30 fps and collect event types. */
-function run(pinches: (number | null)[], start: GestureState = INITIAL_GESTURE) {
+const P = { x: 0.5, y: 0.5 };
+const open: HandFrame = { pinch: 1, curl: 1.3, cursor: P, palm: P };
+const pinch: HandFrame = { pinch: 0.2, curl: 1.0, cursor: P, palm: P };
+// A fist also brings thumb and index together.
+const fist: HandFrame = { pinch: 0.2, curl: 0.4, cursor: P, palm: { x: 0.4, y: 0.6 } };
+
+/** Feed frames (null = hand lost) at 30 fps and collect "grip:type" events. */
+function run(frames: (HandFrame | null)[], start: GestureState = INITIAL_GESTURE) {
   let state = start;
-  const events: GestureEvent['type'][] = [];
-  pinches.forEach((p, i) => {
-    const r = stepGesture(state, p === null ? null : { pinch: p, cursor: { x: 0.5, y: 0.5 } }, i / 30);
+  const events: string[] = [];
+  frames.forEach((f, i) => {
+    const r = stepGesture(state, f, i / 30);
     state = r.state;
-    events.push(...r.events.map((e) => e.type));
+    events.push(...r.events.map((e) => `${e.grip}:${e.type}`));
   });
   return { state, events };
 }
 
 describe('handFeatures', () => {
-  it('measures the pinch relative to hand size', () => {
-    expect(handFeatures(hand(0.02)).pinch).toBeCloseTo(0.1);
-    expect(handFeatures(hand(0.1)).pinch).toBeCloseTo(0.5);
+  it('measures pinch and curl relative to hand size', () => {
+    const f = handFeatures(hand({ gap: 0.02, curl: 0.4 }));
+    expect(f.pinch).toBeCloseTo(0.1);
+    expect(f.curl).toBeCloseTo(0.4);
+    expect(handFeatures(hand({ gap: 0.1 })).pinch).toBeCloseTo(0.5);
   });
 
   it('puts the cursor at the mirrored midpoint of thumb and index', () => {
-    const { cursor } = handFeatures(hand(0.02, 0.3, 0.5));
+    const { cursor } = handFeatures(hand({ cx: 0.3, cy: 0.5 }));
     expect(cursor.x).toBeCloseTo(toViewport({ x: 0.3, y: 0.5 }).x);
     expect(cursor.x).toBeGreaterThan(0.5); // hand on the image's left is the user's right
   });
@@ -59,47 +77,120 @@ describe('toViewport', () => {
 });
 
 describe('stepGesture', () => {
-  it('counts a realistic touching pinch (fingertip centers ~0.3 hand sizes apart)', () => {
-    expect(run([0.9, 0.32, 0.3]).events).toEqual(['down']);
-  });
-
   it('hovers without events while the hand is open', () => {
-    const { state, events } = run([0.8, 0.8, 0.8]);
+    const { state, events } = run([open, open, open]);
     expect(state.phase).toBe('hover');
     expect(events).toEqual([]);
   });
 
-  it('needs two closed frames before a pinch counts', () => {
-    expect(run([0.8, 0.1]).events).toEqual([]);
-    expect(run([0.8, 0.1, 0.8, 0.1]).events).toEqual([]);
-    expect(run([0.8, 0.1, 0.1]).events).toEqual(['down']);
+  it('needs two frames before a pinch counts', () => {
+    expect(run([open, pinch]).events).toEqual([]);
+    expect(run([open, pinch, open, pinch]).events).toEqual([]);
+    expect(run([open, pinch, pinch]).events).toEqual(['pinch:down']);
+  });
+
+  it('counts a realistic touching pinch (fingertip centers ~0.3 hand sizes apart)', () => {
+    expect(run([{ ...pinch, pinch: 0.32 }, { ...pinch, pinch: 0.3 }]).events).toEqual(['pinch:down']);
   });
 
   it('moves while pinched and releases above the open threshold', () => {
-    expect(run([0.1, 0.1, 0.3, 0.5, 0.7]).events).toEqual(['down', 'move', 'move', 'up']);
+    expect(run([pinch, pinch, { ...pinch, pinch: 0.5 }, open]).events).toEqual([
+      'pinch:down',
+      'pinch:move',
+      'pinch:up',
+    ]);
   });
 
   it('does not flicker between the close and open thresholds', () => {
-    // Between close (0.4) and open (0.6): stays pinched, never a second down.
-    const { events } = run([0.1, 0.1, 0.45, 0.55, 0.5, 0.58, 0.45]);
-    expect(events.filter((e) => e === 'down')).toHaveLength(1);
-    expect(events).not.toContain('up');
+    const between = (p: number) => ({ ...pinch, pinch: p });
+    const { events } = run([pinch, pinch, between(0.45), between(0.58), between(0.5)]);
+    expect(events.filter((e) => e.endsWith('down'))).toHaveLength(1);
+    expect(events).not.toContain('pinch:up');
   });
 
-  it('keeps the grab through a short loss of the hand, releases after a longer one', () => {
-    const short = run([0.1, 0.1, null, null, 0.1]);
-    expect(short.events).toEqual(['down', 'move']);
+  it('reads a closed hand as a fist, not a pinch, and grabs at the palm', () => {
+    const r1 = stepGesture(INITIAL_GESTURE, fist, 0);
+    const r2 = stepGesture(r1.state, fist, 1 / 30);
+    expect(r2.events).toEqual([{ type: 'down', grip: 'fist', at: fist.palm }]);
+    expect(r2.state.cursor).toEqual(fist.palm);
+  });
+
+  it('holds a fist through slight opening, releases when the hand opens', () => {
+    const loose = { ...fist, curl: 0.65 }; // between fist close (0.55) and open (0.75)
+    expect(run([fist, fist, loose, loose, open]).events).toEqual(['fist:down', 'fist:move', 'fist:move', 'fist:up']);
+  });
+
+  it('switching from pinch to fist ends the pinch, then starts the fist', () => {
+    expect(run([pinch, pinch, fist, fist]).events).toEqual(['pinch:down', 'pinch:up', 'fist:down']);
+  });
+
+  it('keeps the grip through a short loss of the hand, releases after a longer one', () => {
+    expect(run([pinch, pinch, null, null, pinch]).events).toEqual(['pinch:down', 'pinch:move']);
     const frames = Math.ceil(LOST_GRACE_S * 30) + 2;
-    const long = run([0.1, 0.1, ...Array(frames).fill(null)]);
-    expect(long.events).toEqual(['down', 'up']);
+    const long = run([fist, fist, ...Array(frames).fill(null)]);
+    expect(long.events).toEqual(['fist:down', 'fist:up']);
     expect(long.state.phase).toBe('none');
   });
+});
 
-  it('carries the cursor position on down and move', () => {
-    const r1 = stepGesture({ ...INITIAL_GESTURE, closedFrames: 1 }, { pinch: 0.1, cursor: { x: 0.2, y: 0.3 } }, 0);
-    expect(r1.events).toEqual([{ type: 'down', at: { x: 0.2, y: 0.3 } }]);
-    const r2 = stepGesture(r1.state, { pinch: 0.1, cursor: { x: 0.25, y: 0.3 } }, 0.033);
-    expect(r2.events).toEqual([{ type: 'move', at: { x: 0.25, y: 0.3 } }]);
+describe('two hands', () => {
+  const at = (side: number, frame: HandFrame) => ({ ...frame, side });
+
+  function play(frames: ReturnType<typeof at>[][], rotateHand: HandId = 'left', start: HandsState = INITIAL_HANDS) {
+    let state = start;
+    const log = frames.map((hands, i) => {
+      const r = stepHands(state, hands, i / 30, rotateHand);
+      state = r.state;
+      return r.events.map((e) => `${e.hand}:${e.grip}:${e.type}`).join(' ');
+    });
+    return { state, log };
+  }
+
+  it('tells hands apart by side, and a lone hand keeps its slot', () => {
+    const l = at(0.2, open);
+    const r = at(0.8, open);
+    expect(assignHands([r, l], INITIAL_HANDS)).toEqual({ left: l, right: r });
+    const rightBusy = { ...INITIAL_HANDS, right: { ...INITIAL_GESTURE, phase: 'pinch' as const } };
+    expect(assignHands([at(0.3, pinch)], rightBusy).right).not.toBeNull();
+  });
+
+  it('both hands turn layers with a pinch', () => {
+    const { log } = play([
+      [at(0.2, pinch), at(0.8, pinch)],
+      [at(0.2, pinch), at(0.8, pinch)],
+    ]);
+    expect(log[1]).toBe('left:pinch:down right:pinch:down');
+  });
+
+  it("the left fist rotates the cube; the right hand's fist does nothing", () => {
+    expect(play([[at(0.2, fist), at(0.8, open)], [at(0.2, fist), at(0.8, open)]]).log[1]).toBe('left:fist:down');
+    expect(play([[at(0.2, open), at(0.8, fist)], [at(0.2, open), at(0.8, fist)]]).log[1]).toBe('');
+    expect(play([[at(0.2, open), at(0.8, fist)], [at(0.2, open), at(0.8, fist)]], 'right').log[1]).toBe(
+      'right:fist:down',
+    );
+  });
+
+  it('a lone hand can both turn and rotate', () => {
+    expect(play([[at(0.8, fist)], [at(0.8, fist)]]).log[1]).toBe('right:fist:down');
+  });
+
+  it('a fist releases the turning pinch and silences it until it pinches again', () => {
+    const { log } = play([
+      [at(0.2, open), at(0.8, pinch)],
+      [at(0.2, open), at(0.8, pinch)], // right pinch down
+      [at(0.2, fist), at(0.8, pinch)],
+      [at(0.2, fist), at(0.8, pinch)], // left fist down → right pinch up
+      [at(0.2, fist), at(0.8, pinch)], // fist moves, pinch silent
+      [at(0.2, open), at(0.8, pinch)], // fist up; pinch move goes to an idle controller
+    ]);
+    expect(log).toEqual([
+      '',
+      'right:pinch:down',
+      'right:pinch:move',
+      'left:fist:down right:pinch:up',
+      'left:fist:move',
+      'left:fist:up right:pinch:move',
+    ]);
   });
 });
 
@@ -124,52 +215,7 @@ describe('OneEuroFilter', () => {
   it('keeps up with a fast sweep', () => {
     const f = new OneEuroFilter();
     let out = 0;
-    for (let i = 0; i <= 15; i++) out = f.filter(i / 15, i / 30); // 0 to 1 in half a second
+    for (let i = 0; i <= 15; i++) out = f.filter(i / 15, i / 30);
     expect(out).toBeGreaterThan(0.85);
-  });
-});
-
-describe('two hands', () => {
-  const at = (side: number, pinch: number) => ({ side, pinch, cursor: { x: side, y: 0.5 } });
-
-  it('one hand is the turning hand', () => {
-    expect(assignRoles([at(0.2, 1)], 'right')).toEqual({ turn: at(0.2, 1), hold: null });
-  });
-
-  it('with two hands the user\'s right hand turns, or the left if chosen', () => {
-    const l = at(0.2, 1);
-    const r = at(0.8, 1);
-    expect(assignRoles([r, l], 'right')).toEqual({ turn: r, hold: l });
-    expect(assignRoles([r, l], 'left')).toEqual({ turn: l, hold: r });
-  });
-
-  it('tags events with the hand they came from', () => {
-    let state = INITIAL_HANDS;
-    const types: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const r = stepHands(state, [at(0.2, 0.1), at(0.8, 1)], i / 30, 'right');
-      state = r.state;
-      types.push(...r.events.map((e) => `${e.hand}:${e.type}`));
-    }
-    expect(types).toEqual(['hold:down', 'hold:move']);
-    expect(state.count).toBe(2);
-  });
-
-  it('the holding hand wins: its pinch releases the turning hand and silences it', () => {
-    let state = INITIAL_HANDS;
-    const frames = [
-      [at(0.2, 1), at(0.8, 0.1)],
-      [at(0.2, 1), at(0.8, 0.1)], // turn: down
-      [at(0.2, 0.1), at(0.8, 0.1)], // turn: move
-      [at(0.2, 0.1), at(0.8, 0.1)], // hold: down → turn: up
-      [at(0.2, 0.1), at(0.8, 0.1)], // hold: move, turn silent
-      [at(0.2, 1), at(0.8, 0.1)], // hold: up, turn: move (ignored by an idle controller)
-    ];
-    const log = frames.map((hands, i) => {
-      const r = stepHands(state, hands, i / 30, 'right');
-      state = r.state;
-      return r.events.map((e) => `${e.hand}:${e.type}`).join(' ');
-    });
-    expect(log).toEqual(['', 'turn:down', 'turn:move', 'hold:down turn:up', 'hold:move', 'hold:up turn:move']);
   });
 });

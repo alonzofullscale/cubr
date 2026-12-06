@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Point, Role, RoleEvent, TurnHand } from './gestureMath';
+import type { HandEvent, HandId, Point } from './gestureMath';
 
 export type HandStatus =
   | 'off'
@@ -7,8 +7,8 @@ export type HandStatus =
   | 'paused'
   | 'no-hand'
   | 'hover'
-  | 'pinched'
-  | 'holding'
+  | 'turning'
+  | 'rotating'
   | 'error';
 
 interface HandState {
@@ -21,18 +21,18 @@ interface HandState {
   error: string | null;
   /** The gesture tips have been shown once. */
   seenTips: boolean;
-  /** Which hand turns layers when two are in view; the other holds and rotates. */
-  turnHand: TurnHand;
+  /** Which hand rotates the cube with a fist when two are in view. Both hands turn. */
+  rotateHand: HandId;
   setEnabled: (enabled: boolean) => void;
   setStatus: (status: HandStatus, hands?: number) => void;
   setProgress: (progress: number) => void;
   fail: (error: string) => void;
   dismissTips: () => void;
-  setTurnHand: (hand: TurnHand) => void;
+  setRotateHand: (hand: HandId) => void;
 }
 
-const TIPS_KEY = 'cube.handTips.v2';
-const TURN_HAND_KEY = 'cube.turnHand.v1';
+const TIPS_KEY = 'cube.handTips.v3';
+const ROTATE_HAND_KEY = 'cube.rotateHand.v1';
 const saved = (key: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(key));
 
 export const useHandStore = create<HandState>()((set) => ({
@@ -42,7 +42,7 @@ export const useHandStore = create<HandState>()((set) => ({
   progress: 0,
   error: null,
   seenTips: saved(TIPS_KEY) === '1',
-  turnHand: saved(TURN_HAND_KEY) === 'left' ? 'left' : 'right',
+  rotateHand: saved(ROTATE_HAND_KEY) === 'right' ? 'right' : 'left',
   setEnabled: (enabled) => set({ enabled, error: null, status: enabled ? 'loading' : 'off', hands: 0 }),
   setStatus: (status, hands = 0) => set((s) => (s.status === status && s.hands === hands ? s : { status, hands })),
   setProgress: (progress) => set({ progress }),
@@ -51,11 +51,13 @@ export const useHandStore = create<HandState>()((set) => ({
     localStorage.setItem(TIPS_KEY, '1');
     set({ seenTips: true });
   },
-  setTurnHand: (turnHand) => {
-    localStorage.setItem(TURN_HAND_KEY, turnHand);
-    set({ turnHand });
+  setRotateHand: (rotateHand) => {
+    localStorage.setItem(ROTATE_HAND_KEY, rotateHand);
+    set({ rotateHand });
   },
 }));
+
+const none = <T,>(): Record<HandId, T | null> => ({ left: null, right: null });
 
 /**
  * Per-frame hand data, shared between the camera loop (DOM side) and the scene
@@ -64,13 +66,15 @@ export const useHandStore = create<HandState>()((set) => ({
  */
 export const handInput = {
   /** Latest cursor of each hand in viewport coordinates (0 to 1), or null. */
-  cursors: { turn: null, hold: null } as Record<Role, Point | null>,
+  cursors: none<Point>(),
   /** Events waiting for the scene to apply them. */
-  events: [] as RoleEvent[],
-  /** Written by the scene: whether the turning hand's cursor would grab the cube. */
-  overCube: false,
+  events: [] as HandEvent[],
+  /** Written by the scene: whether each hand's cursor would grab a sticker. */
+  overCube: { left: false, right: false } as Record<HandId, boolean>,
   /** Latest thumb-index distance of each hand in hand sizes, or null. */
-  pinch: { turn: null, hold: null } as Record<Role, number | null>,
+  pinch: none<number>(),
+  /** Latest fingertip-to-palm distance of each hand in hand sizes, or null. */
+  curl: none<number>(),
   /** Hands in view. */
   hands: 0,
   /** Hand detections per second. */
@@ -78,10 +82,11 @@ export const handInput = {
 };
 
 export function resetHandInput() {
-  handInput.cursors = { turn: null, hold: null };
+  handInput.cursors = none();
   handInput.events.length = 0;
-  handInput.overCube = false;
-  handInput.pinch = { turn: null, hold: null };
+  handInput.overCube = { left: false, right: false };
+  handInput.pinch = none();
+  handInput.curl = none();
   handInput.hands = 0;
   handInput.fps = 0;
 }

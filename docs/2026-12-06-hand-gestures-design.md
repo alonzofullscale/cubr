@@ -54,6 +54,26 @@ The first version used one hand. Two-hand control was added after the first roun
   points sit at the tip centers, so touching fingers read about 0.2–0.35 apart.
 - The card shows a live pinch meter for each hand, the number of hands seen, and fps.
 
+### Revised: both hands turn, a fist rotates (2026-12-06)
+
+Second round of feedback: both hands should turn layers, and closing the left hand should grab the
+cube to reposition it. This replaces the turn/hold roles above:
+
+- **Both hands turn.** Each hand's pinch drives its own drag controller with the turning settings
+  above (24 px threshold, 60 px snap, 70 px repeat). A pinch in empty space does nothing.
+- **A fist rotates.** Closing the hand grabs the whole cube at the palm center; moving it orbits the
+  view and opening the hand lets go. A fist is read from the middle, ring and little fingertips coming
+  within 0.55 hand sizes of the palm center (released above 0.75; an open hand reads about 1.3). It is
+  checked before the pinch, because a fist also brings thumb and index together.
+- **Which hand:** with two hands in view only the **Fist to rotate** hand (left by default) can
+  rotate; the other hand's fist is ignored. A hand alone in view can do both.
+- **Priority:** when the fist grabs, any pinch in progress is released and ignored until it pinches
+  again, so the cube never turns while you reposition it.
+- **Slots:** hands are told apart by side of the mirrored picture; a hand alone keeps the slot it
+  had, so it does not change filters or controllers when the other leaves the frame.
+- **Feedback:** the cursor grows and turns amber in a fist, green in a pinch; the skeleton uses the
+  same colors. The card shows pinch meters for both hands and a fist meter for the rotating hand.
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach
