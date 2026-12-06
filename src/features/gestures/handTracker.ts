@@ -1,8 +1,16 @@
 import type { Landmark } from './gestureMath';
 
+/** One tracked hand. */
+export interface DetectedHand {
+  /** Points in the camera image: x and y from 0 to 1, z a rough depth. Good for where the hand is. */
+  image: Landmark[];
+  /** The same points in meters around the hand's center, with real depth. Good for its shape and angle. */
+  world: Landmark[];
+}
+
 export interface HandTracker {
-  /** Landmarks of every hand in this video frame (up to two). */
-  detect(video: HTMLVideoElement, timestampMs: number): Landmark[][];
+  /** Every hand in this video frame (up to two). */
+  detect(video: HTMLVideoElement, timestampMs: number): DetectedHand[];
   close(): void;
 }
 
@@ -61,7 +69,8 @@ export async function createHandTracker(onProgress: (fraction: number) => void):
 
   return {
     detect(video, timestampMs) {
-      return landmarker.detectForVideo(video, timestampMs).landmarks;
+      const result = landmarker.detectForVideo(video, timestampMs);
+      return result.landmarks.map((image, i) => ({ image, world: result.worldLandmarks[i] ?? image }));
     },
     close: () => landmarker.close(),
   };

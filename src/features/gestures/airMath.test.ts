@@ -12,17 +12,17 @@ import {
   facing,
   palmOf,
   placement,
-  toUser,
+  worldToUser,
   handPose,
   rotationBetween,
   stepAir,
   trickMove,
+  type AirHand,
   type AirState,
   type Placement,
   type Side,
   type Trick,
 } from './airMath';
-import type { Landmark } from './gestureMath';
 
 const ASPECT = 16 / 9;
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -47,31 +47,42 @@ interface Pose {
   turn?: Matrix4;
   /** Index fingertip moved across by this many hand sizes (in user space x). */
   indexShift?: number;
+  /** How much of the true depth the image points keep (the camera's depth is rough and flat). */
+  imageDepth?: number;
 }
 
 const SIZE = 0.15;
+/** Hand size in meters, for the world points. */
+const METERS = 0.09;
 
 /**
- * Landmarks of one hand holding an imaginary cube: palms facing each other, right hand on
- * the right. `turn` rotates the hand about its wrist; the result is projected back into
- * camera coordinates, the inverse of `toUser`.
+ * One hand holding an imaginary cube: palms facing each other, right hand on the right.
+ * `turn` rotates the hand about its wrist. Returns the camera's two views of it: image
+ * points (the inverse of `toUser`) and world points in meters (the inverse of `worldToUser`).
  */
-function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0 }: Pose = {}): Landmark[] {
+function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0, imageDepth = 1 }: Pose = {}): AirHand {
   const mirror = side === 'left' ? -1 : 1;
   // Palm forward → palm facing the other hand.
   const face = new Matrix4().makeRotationY(deg(side === 'right' ? 90 : -90));
   const wrist = new Vector3(...(at ?? [side === 'right' ? 0.35 : -0.35, -0.1, 0]));
-  return RIGHT_HAND.map(([x, y, z], i) => {
-    const v = new Vector3(x * mirror, y, z).applyMatrix4(face).applyMatrix4(turn).multiplyScalar(SIZE).add(wrist);
-    if (i === 8) v.x += indexShift * SIZE;
-    return { x: 0.5 - v.x / ASPECT, y: 0.5 - v.y, z: v.z / ASPECT };
+  const shape = RIGHT_HAND.map(([x, y, z], i) => {
+    const v = new Vector3(x * mirror, y, z).applyMatrix4(face).applyMatrix4(turn);
+    if (i === 8) v.x += indexShift;
+    return v;
   });
+  return {
+    image: shape.map((v) => {
+      const u = v.clone().multiplyScalar(SIZE).add(wrist);
+      return { x: 0.5 - u.x / ASPECT, y: 0.5 - u.y, z: (v.z * SIZE * imageDepth) / ASPECT };
+    }),
+    world: shape.map((v) => ({ x: -v.x * METERS, y: -v.y * METERS, z: v.z * METERS })),
+  };
 }
 
 const pair = (left: Pose = {}, right: Pose = {}) => ({ left: holdingHand('left', left), right: holdingHand('right', right) });
 
 /** Run frames at 30 fps; returns the tricks fired per frame and the final step. */
-function play(frames: Record<Side, Landmark[] | null>[], start: AirState = INITIAL_AIR) {
+function play(frames: Record<Side, AirHand | null>[], start: AirState = INITIAL_AIR) {
   let state = start;
   const tricks: string[] = [];
   let last = stepAir(state, { left: null, right: null }, 0, ASPECT);
@@ -143,8 +154,13 @@ describe('finger tricks', () => {
     expect(play([...hold(), pair({ turn: rotX(-40) })]).tricks).toEqual(["L'"]);
   });
 
+  it('reads a wrist roll even when the camera image has no depth', () => {
+    const flat = (pose: Pose = {}) => ({ left: holdingHand('left', { imageDepth: 0 }), right: holdingHand('right', { ...pose, imageDepth: 0 }) });
+    expect(play([flat(), flat(), flat(), flat(), flat({ turn: rotX(-35) })]).tricks).toEqual(['R']);
+  });
+
   it('a small roll does nothing', () => {
-    expect(play([...hold(), pair({}, { turn: rotX(-25) })]).tricks).toEqual([]);
+    expect(play([...hold(), pair({}, { turn: rotX(-20) })]).tricks).toEqual([]);
   });
 
   it('turns once per roll, and again only after the wrist comes back', () => {
@@ -176,8 +192,8 @@ describe('finger tricks', () => {
 
   it('a finger moving the other way, or slowly, does nothing', () => {
     expect(play([...hold(), pair({}, { indexShift: 0.5 })]).tricks).toEqual([]);
-    // 1.5 hand sizes a second: a drift, not a flick.
-    const slow = Array.from({ length: 14 }, (_, i) => pair({}, { indexShift: -0.05 * (i + 1) }));
+    // 0.6 hand sizes a second: a drift, not a flick.
+    const slow = Array.from({ length: 30 }, (_, i) => pair({}, { indexShift: -0.02 * (i + 1) }));
     expect(play([...hold(), ...slow]).tricks).toEqual([]);
   });
 
@@ -246,16 +262,17 @@ describe('trickMove', () => {
 });
 
 describe('placement', () => {
-  const flat = (lm: Landmark[]) => Float32Array.from(lm.flatMap((p) => toUser(p, ASPECT).toArray()));
+  const shapeOf = (h: AirHand) => Float32Array.from(h.world.flatMap((p) => worldToUser(p).toArray()));
+  const palmAt = (h: AirHand, side: Side) => handPose(h, ASPECT, side).palm;
   const scene = (pts: Float32Array, p: Placement, i: number) =>
     new Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]).sub(palmOf(pts)).multiplyScalar(p.scale).add(p.at);
 
   it('puts holding palms on the sides of the cube, however far apart the hands are', () => {
     for (const gap of [0.25, 0.4, 0.6]) {
-      const left = flat(holdingHand('left', { at: [-gap, -0.1, 0] }));
-      const right = flat(holdingHand('right', { at: [gap, -0.1, 0] }));
-      const l = placement(left, right, true);
-      const r = placement(right, left, true);
+      const left = holdingHand('left', { at: [-gap, -0.1, 0] });
+      const right = holdingHand('right', { at: [gap, -0.1, 0] });
+      const l = placement(shapeOf(left), palmAt(left, 'left'), palmAt(right, 'right'), true);
+      const r = placement(shapeOf(right), palmAt(right, 'right'), palmAt(left, 'left'), true);
       expect(l.at.distanceTo(r.at)).toBeCloseTo(GRIP_SPAN);
       expect(l.at.x).toBeLessThan(0);
       expect(l.at.clone().add(r.at).length()).toBeCloseTo(0);
@@ -265,20 +282,27 @@ describe('placement', () => {
   it('reaches the cube outline, which is wider seen corner-on', () => {
     expect(cubeReach(new Vector3(1, 0, 0))).toBeCloseTo(GRIP_SPAN / 2);
     expect(cubeReach(new Vector3(1, 0, 1))).toBeCloseTo(1.5 * Math.SQRT2 + (GRIP_SPAN - 3) / 2);
-    const left = flat(holdingHand('left'));
-    const right = flat(holdingHand('right'));
-    expect(placement(right, left, true, () => 2).at.x).toBeCloseTo(2);
+    const left = holdingHand('left');
+    const right = holdingHand('right');
+    expect(placement(shapeOf(right), palmAt(right, 'right'), palmAt(left, 'left'), true, () => 2).at.x).toBeCloseTo(2);
   });
 
-  it('draws hands at a fixed size, keeping their shape', () => {
-    const near = flat(holdingHand('right'));
-    const p = placement(near, null, false);
-    expect(scene(near, p, 0).distanceTo(scene(near, p, 9))).toBeCloseTo(HAND_SIZE);
+  it('draws hands at a fixed size, keeping their shape, and shows a wrist roll', () => {
+    const still = holdingHand('right');
+    const rolled = holdingHand('right', { turn: rotX(-40), imageDepth: 0 });
+    for (const h of [still, rolled]) {
+      const pts = shapeOf(h);
+      const p = placement(pts, palmAt(h, 'right'), null, false);
+      expect(scene(pts, p, 0).distanceTo(scene(pts, p, 9))).toBeCloseTo(HAND_SIZE);
+    }
+    // The rolled hand's fingers lean away from the user, even though the image has no depth.
+    const tipZ = (h: AirHand) => worldToUser(h.world[12]).z - worldToUser(h.world[0]).z;
+    expect(tipZ(rolled)).toBeLessThan(tipZ(still) - 0.03);
   });
 
   it('shows free hands where they are, in front of the cube', () => {
-    const right = flat(holdingHand('right'));
-    const p = placement(right, null, false);
+    const right = holdingHand('right');
+    const p = placement(shapeOf(right), palmAt(right, 'right'), null, false);
     expect(p.at.x).toBeGreaterThan(0);
     expect(p.at.z).toBeGreaterThan(1);
   });

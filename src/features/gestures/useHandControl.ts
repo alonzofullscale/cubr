@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
-import { INITIAL_AIR, stepAir, toUser, type AirState, type Trick } from './airMath';
+import { Vector3 } from 'three';
+import { INITIAL_AIR, palmOf, stepAir, toUser, worldToUser, type AirHand, type AirState, type Trick } from './airMath';
 import {
   INITIAL_HANDS,
   OneEuroFilter,
@@ -13,7 +14,7 @@ import {
   type Point,
 } from './gestureMath';
 import { handInput, resetHandInput, useHandStore, type HandMode, type HandStatus } from './handStore';
-import { createHandTracker, type HandTracker } from './handTracker';
+import { createHandTracker, type DetectedHand, type HandTracker } from './handTracker';
 
 export interface HandControlRefs {
   video: RefObject<HTMLVideoElement | null>;
@@ -90,10 +91,10 @@ function statusOf(count: number, grips: Record<HandId, Grip>): HandStatus {
 }
 
 /** Which raw hand is which for the air cube: by side of the mirrored picture. */
-function airSlots(detected: Landmark[][]): Record<HandId, Landmark[] | null> {
-  const bySide = [...detected].sort((a, b) => b[0].x - a[0].x); // mirrored: larger x is the user's left
+function airSlots(found: DetectedHand[]): Record<HandId, AirHand | null> {
+  const bySide = [...found].sort((a, b) => b.image[0].x - a.image[0].x); // mirrored: larger x is the user's left
   if (bySide.length >= 2) return { left: bySide[0], right: bySide[1] };
-  if (bySide.length === 1) return 1 - bySide[0][0].x < 0.5 ? { left: bySide[0], right: null } : { left: null, right: bySide[0] };
+  if (bySide.length === 1) return 1 - bySide[0].image[0].x < 0.5 ? { left: bySide[0], right: null } : { left: null, right: bySide[0] };
   return { left: null, right: null };
 }
 
@@ -109,20 +110,25 @@ function releasePointer() {
 /** The hand that makes each finger trick. */
 const TRICK_HAND: Record<Trick, HandId> = { R: 'right', "R'": 'right', U: 'right', L: 'left', "L'": 'left', "U'": 'left' };
 
-/** One Euro filters for all 21 points of a hand, in user space. */
+/** One Euro filters for a hand on screen: its 21 real-3D points and where its palm is. */
 class HandFilter {
-  private filters = Array.from({ length: 63 }, () => new OneEuroFilter(1.5, 4));
-  filter(landmarks: Landmark[], aspect: number, t: number, out: Float32Array): Float32Array {
-    landmarks.forEach((lm, i) => {
-      const p = toUser(lm, aspect);
-      out[i * 3] = this.filters[i * 3].filter(p.x, t);
-      out[i * 3 + 1] = this.filters[i * 3 + 1].filter(p.y, t);
-      out[i * 3 + 2] = this.filters[i * 3 + 2].filter(p.z, t);
+  private shape = Array.from({ length: 63 }, () => new OneEuroFilter(1.5, 40));
+  private palmAt = Array.from({ length: 3 }, () => new OneEuroFilter());
+  readonly points = new Float32Array(63);
+  readonly palm = new Vector3();
+  filter(hand: AirHand, aspect: number, t: number) {
+    hand.world.forEach((lm, i) => {
+      const p = worldToUser(lm);
+      this.points[i * 3] = this.shape[i * 3].filter(p.x, t);
+      this.points[i * 3 + 1] = this.shape[i * 3 + 1].filter(p.y, t);
+      this.points[i * 3 + 2] = this.shape[i * 3 + 2].filter(p.z, t);
     });
-    return out;
+    const image = Float32Array.from(hand.image.flatMap((lm) => toUser(lm, aspect).toArray()));
+    const at = palmOf(image);
+    this.palm.set(this.palmAt[0].filter(at.x, t), this.palmAt[1].filter(at.y, t), this.palmAt[2].filter(at.z, t));
   }
   reset() {
-    for (const f of this.filters) f.reset();
+    for (const f of [...this.shape, ...this.palmAt]) f.reset();
   }
 }
 
@@ -183,7 +189,6 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       let air: AirState = INITIAL_AIR;
       let mode: HandMode = useHandStore.getState().mode;
       const handFilters = { left: new HandFilter(), right: new HandFilter() };
-      const handPoints = { left: new Float32Array(63), right: new Float32Array(63) };
       let lastVideoTime = -1;
       let lastDetect = 0;
       const skeleton = refs.skeleton.current;
@@ -199,9 +204,9 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         lastVideoTime = video.currentTime;
         const now = performance.now();
         const s = now / 1000;
-        let detected: Landmark[][];
+        let found: DetectedHand[];
         try {
-          detected = t.detect(video, now);
+          found = t.detect(video, now);
         } catch (e) {
           // Stop and say so, instead of failing silently on every frame.
           cancelAnimationFrame(frame);
@@ -209,6 +214,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           fail(`Hand tracking stopped: ${e instanceof Error ? e.message : String(e)}`);
           return;
         }
+        const detected = found.map((h) => h.image);
         if (lastDetect) handInput.fps = 0.9 * handInput.fps + 0.1 * (1000 / (now - lastDetect));
         lastDetect = now;
 
@@ -222,20 +228,26 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           handInput.view = null;
           handInput.air = null;
           handInput.points = { left: null, right: null };
+          handInput.palms = { left: null, right: null };
         }
         if (mode === 'air') {
-          const slots = airSlots(detected);
+          const slots = airSlots(found);
           const aspect = video.videoWidth / video.videoHeight;
           const step = stepAir(air, slots, s, aspect);
           air = step.state;
           handInput.tricks.push(...step.tricks);
           for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
           for (const id of HANDS) {
-            const lm = slots[id];
-            if (lm) handInput.points[id] = handFilters[id].filter(lm, aspect, s, handPoints[id]);
-            else {
-              handFilters[id].reset();
+            const hand = slots[id];
+            const f = handFilters[id];
+            if (hand) {
+              f.filter(hand, aspect, s);
+              handInput.points[id] = f.points;
+              handInput.palms[id] = f.palm;
+            } else {
+              f.reset();
               handInput.points[id] = null;
+              handInput.palms[id] = null;
             }
           }
           handInput.view = step.view;

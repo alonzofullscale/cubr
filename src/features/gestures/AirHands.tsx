@@ -72,15 +72,16 @@ export function AirHands() {
     const now = performance.now();
     HANDS.forEach((id, h) => {
       const pts = handInput.points[id];
+      const palmAt = handInput.palms[id];
       const base = h * JOINTS;
-      if (!pts) {
+      if (!pts || !palmAt) {
         current.current[id] = null;
         for (let i = 0; i < JOINTS; i++) jm.setMatrixAt(base + i, ZERO);
         for (let i = 0; i < BONES.length; i++) bm.setMatrixAt(h * BONES.length + i, ZERO);
         return;
       }
       // Ease between free and holding placement so the hands glide onto the cube.
-      const goal = placement(pts, handInput.points[id === 'left' ? 'right' : 'left'], holding, reach);
+      const goal = placement(pts, palmAt, handInput.palms[id === 'left' ? 'right' : 'left'], holding, reach);
       const p = current.current[id] ?? { at: goal.at.clone(), scale: goal.scale };
       p.at.lerp(goal.at, k);
       p.scale += (goal.scale - p.scale) * k;

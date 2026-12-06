@@ -12,13 +12,13 @@ import type { Landmark } from './gestureMath';
  */
 
 /** A wrist must roll this far (radians) from the holding pose to turn a side layer. */
-export const ROLL_TURN = (35 * Math.PI) / 180;
+export const ROLL_TURN = (30 * Math.PI) / 180;
 /** ...and come back within this before it can turn again. */
-export const ROLL_REARM = (15 * Math.PI) / 180;
+export const ROLL_REARM = (12 * Math.PI) / 180;
 /** An index fingertip must sweep this many hand sizes across... */
-export const FLICK_DISTANCE = 0.35;
+export const FLICK_DISTANCE = 0.25;
 /** ...within this many seconds to flick the top layer. */
-export const FLICK_WINDOW_S = 0.15;
+export const FLICK_WINDOW_S = 0.2;
 /** Time before the same finger can flick again. */
 export const FLICK_COOLDOWN_S = 0.35;
 /** How directly the palms must face each other (cosine) to hold the cube, and to keep holding it. */
@@ -46,6 +46,21 @@ export function toUser(p: Landmark, aspect: number): Vector3 {
   return new Vector3((0.5 - p.x) * aspect, 0.5 - p.y, (p.z ?? 0) * aspect);
 }
 
+/** World landmark (meters, same axes as the image) to user-space axes, still in meters. */
+export function worldToUser(p: Landmark): Vector3 {
+  return new Vector3(-p.x, -p.y, p.z ?? 0);
+}
+
+/**
+ * One tracked hand. The image points say where the hand is; their depth is rough and too
+ * flat, so a wrist rolling toward or away from the camera barely shows in them. The world
+ * points have real depth, so the hand's angle and shape come from those.
+ */
+export interface AirHand {
+  image: readonly Landmark[];
+  world: readonly Landmark[];
+}
+
 export interface HandPose {
   /** Orientation: columns are the hand's pinky-ward side, finger direction and palm normal. */
   basis: Matrix4;
@@ -61,8 +76,8 @@ export interface HandPose {
  * the knuckle line and the finger direction, and that product flips between a right and a
  * left hand, so the side is needed to make it point out of the palm for both.
  */
-export function handPose(landmarks: readonly Landmark[], aspect: number, side: Side): HandPose {
-  const p = (i: number) => toUser(landmarks[i], aspect);
+export function handPose(hand: AirHand, aspect: number, side: Side): HandPose {
+  const p = (i: number) => worldToUser(hand.world[i]);
   const wrist = p(WRIST);
   const up = p(MIDDLE_KNUCKLE).sub(wrist);
   const size = up.length() || 1e-6;
@@ -73,12 +88,13 @@ export function handPose(landmarks: readonly Landmark[], aspect: number, side: S
     .normalize()
     .negate();
   const x = new Vector3().crossVectors(up, normal).normalize();
-  const palm = PALM.reduce((s, i) => s.add(p(i)), new Vector3()).divideScalar(PALM.length);
+  const center = PALM.reduce((s, i) => s.add(p(i)), new Vector3()).divideScalar(PALM.length);
+  const palm = PALM.reduce((s, i) => s.add(toUser(hand.image[i], aspect)), new Vector3()).divideScalar(PALM.length);
   return {
     basis: new Matrix4().makeBasis(x, up, normal),
     normal,
     palm,
-    index: p(INDEX_TIP).sub(palm).divideScalar(size),
+    index: p(INDEX_TIP).sub(center).divideScalar(size),
   };
 }
 
@@ -160,7 +176,7 @@ const NO_METERS = (f: number | null): AirMeters => ({ facing: f, roll: { left: 0
  */
 export function stepAir(
   state: AirState,
-  hands: Record<Side, readonly Landmark[] | null>,
+  hands: Record<Side, AirHand | null>,
   t: number,
   aspect: number,
 ): AirStep {
@@ -322,30 +338,30 @@ export function palmOf(points: ArrayLike<number>): Vector3 {
 export interface Placement {
   /** Where the palm center goes, in the scene (camera frame, cube center at the origin). */
   at: Vector3;
-  /** Scene units per user-space unit, for drawing the hand around its palm. */
+  /** Scene units per unit of the hand's shape, for drawing it around its palm. */
   scale: number;
 }
 
 /**
- * Where to draw one hand: each point p goes to `at + (p - palm) * scale`. Hands are drawn
- * at a fixed size, so they look like hands whatever the distance from the camera. Free
- * hands appear where they are in the picture, in front of the cube. Holding hands have
- * their palms on the cube's outline, in the direction they are from each other; `reach`
- * gives that distance for a direction in the scene (by default, the cube seen face-on).
+ * Where to draw one hand: each point p of its `shape` (world points in user-space axes)
+ * goes to `at + (p - palmOf(shape)) * scale`. Hands are drawn at a fixed size, so they look
+ * like hands whatever the distance from the camera. `palm` and `otherPalm` are where the
+ * palms are in the picture (user space). Free hands appear there, in front of the cube.
+ * Holding hands have their palms on the cube's outline, in the direction they are from each
+ * other; `reach` gives that distance for a direction in the scene (by default, face-on).
  */
 export function placement(
-  hand: ArrayLike<number>,
-  other: ArrayLike<number> | null,
+  shape: ArrayLike<number>,
+  palm: Vector3,
+  otherPalm: Vector3 | null,
   holding: boolean,
   reach: (dir: Vector3) => number = () => GRIP_SPAN / 2,
 ): Placement {
-  const palm = palmOf(hand);
-  const size = pt(hand, 0).distanceTo(pt(hand, 9)) || 1e-6;
+  const size = pt(shape, 0).distanceTo(pt(shape, 9)) || 1e-6;
   const scale = HAND_SIZE / size;
-  if (holding && other) {
-    const from = palm.clone().sub(palm.clone().add(palmOf(other)).multiplyScalar(0.5));
-    const dir = from.normalize();
+  if (holding && otherPalm) {
+    const dir = palm.clone().sub(otherPalm).normalize();
     return { at: dir.multiplyScalar(reach(dir)), scale };
   }
-  return { at: palm.multiplyScalar(FREE_SCALE).add(new Vector3(0, 0, FREE_DEPTH)), scale };
+  return { at: palm.clone().multiplyScalar(FREE_SCALE).add(new Vector3(0, 0, FREE_DEPTH)), scale };
 }

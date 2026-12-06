@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Vector3 } from 'three';
 import type { AirMeters, Trick } from './airMath';
 import type { HandEvent, HandId, Point } from './gestureMath';
 
@@ -94,8 +95,10 @@ export const handInput = {
   view: null as { yaw: number; pitch: number } | null,
   /** Air cube: live readings for the meters. */
   air: null as AirMeters | null,
-  /** Air cube: each hand's 21 points in user space (x, y, z flattened), smoothed, or null. */
+  /** Air cube: each hand's 21 points in real 3D (meters, user-space axes, x y z flattened), smoothed, or null. */
   points: none<Float32Array>(),
+  /** Air cube: where each palm is in the picture, in user space, smoothed, or null. */
+  palms: none<Vector3>(),
   /** Air cube: when each hand last made a turn (performance.now() ms), to flash it. */
   trickAt: { left: -Infinity, right: -Infinity } as Record<HandId, number>,
   /** Hands in view. */
@@ -114,6 +117,7 @@ export function resetHandInput() {
   handInput.view = null;
   handInput.air = null;
   handInput.points = none();
+  handInput.palms = none();
   handInput.trickAt = { left: -Infinity, right: -Infinity };
   handInput.hands = 0;
   handInput.fps = 0;
