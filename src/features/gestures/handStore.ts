@@ -94,6 +94,10 @@ export const handInput = {
   view: null as { yaw: number; pitch: number } | null,
   /** Air cube: live readings for the meters. */
   air: null as AirMeters | null,
+  /** Air cube: each hand's 21 points in user space (x, y, z flattened), smoothed, or null. */
+  points: none<Float32Array>(),
+  /** Air cube: when each hand last made a turn (performance.now() ms), to flash it. */
+  trickAt: { left: -Infinity, right: -Infinity } as Record<HandId, number>,
   /** Hands in view. */
   hands: 0,
   /** Hand detections per second. */
@@ -109,6 +113,8 @@ export function resetHandInput() {
   handInput.tricks.length = 0;
   handInput.view = null;
   handInput.air = null;
+  handInput.points = none();
+  handInput.trickAt = { left: -Infinity, right: -Infinity };
   handInput.hands = 0;
   handInput.fps = 0;
 }

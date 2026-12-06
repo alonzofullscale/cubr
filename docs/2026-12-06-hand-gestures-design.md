@@ -106,6 +106,21 @@ no pointing. This is now the default control style ("Air cube"); the pinch style
 - **Tuning:** the card shows live meters for palms facing, each wrist's roll and each index sweep,
   with the trigger marks. Thresholds are first guesses, to be tuned with real hands.
 
+### Hands on screen (added 2026-12-06)
+
+So the air cube feels held, two 3D hands copy the user's (`AirHands.tsx`): 21 joints and the bones
+between them per hand, from the same tracked points, smoothed with a One Euro filter per coordinate.
+
+- They live in the camera's frame around the cube's center, so they stay in front of the user while
+  the cube turns between them, mirrored like the camera preview.
+- Each hand is drawn at a fixed size (wrist to middle knuckle 1.5 units, about the cube's height)
+  around its palm, so distance from the webcam does not change it.
+- **Free:** where the hand is in the picture, floating in front of the cube, pale.
+- **Holding:** each palm glides onto the cube's outline in the direction of that hand, the cube's
+  extent along that direction plus room for the palm (the cube is wider corner-on than face-on). The
+  cube hides fingers behind it, so they read as wrapped around it. Tinted green.
+- A hand flashes blue when it makes a turn.
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach

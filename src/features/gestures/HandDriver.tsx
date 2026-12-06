@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { Spherical, Vector3, type Camera } from 'three';
 import { createDragController, type DragController } from '../../scene/dragController';
 import { useCubeContext } from '../../scene/Cube';
+import { AirHands } from './AirHands';
 import { trickMove } from './airMath';
 import type { HandId } from './gestureMath';
 import { handInput } from './handStore';
@@ -131,5 +132,5 @@ export function HandDriver() {
     }
   });
 
-  return null;
+  return <AirHands />;
 }

@@ -5,13 +5,20 @@ import { formatMove } from '../../core/notation';
 import {
   AIR_LOST_GRACE_S,
   FLICK_COOLDOWN_S,
+  GRIP_SPAN,
+  HAND_SIZE,
   INITIAL_AIR,
+  cubeReach,
   facing,
+  palmOf,
+  placement,
+  toUser,
   handPose,
   rotationBetween,
   stepAir,
   trickMove,
   type AirState,
+  type Placement,
   type Side,
   type Trick,
 } from './airMath';
@@ -235,5 +242,44 @@ describe('trickMove', () => {
         expect(engine.distanceTo(physical), `${trick} with right ${right} up ${up}`).toBeLessThan(1e-9);
       }
     }
+  });
+});
+
+describe('placement', () => {
+  const flat = (lm: Landmark[]) => Float32Array.from(lm.flatMap((p) => toUser(p, ASPECT).toArray()));
+  const scene = (pts: Float32Array, p: Placement, i: number) =>
+    new Vector3(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]).sub(palmOf(pts)).multiplyScalar(p.scale).add(p.at);
+
+  it('puts holding palms on the sides of the cube, however far apart the hands are', () => {
+    for (const gap of [0.25, 0.4, 0.6]) {
+      const left = flat(holdingHand('left', { at: [-gap, -0.1, 0] }));
+      const right = flat(holdingHand('right', { at: [gap, -0.1, 0] }));
+      const l = placement(left, right, true);
+      const r = placement(right, left, true);
+      expect(l.at.distanceTo(r.at)).toBeCloseTo(GRIP_SPAN);
+      expect(l.at.x).toBeLessThan(0);
+      expect(l.at.clone().add(r.at).length()).toBeCloseTo(0);
+    }
+  });
+
+  it('reaches the cube outline, which is wider seen corner-on', () => {
+    expect(cubeReach(new Vector3(1, 0, 0))).toBeCloseTo(GRIP_SPAN / 2);
+    expect(cubeReach(new Vector3(1, 0, 1))).toBeCloseTo(1.5 * Math.SQRT2 + (GRIP_SPAN - 3) / 2);
+    const left = flat(holdingHand('left'));
+    const right = flat(holdingHand('right'));
+    expect(placement(right, left, true, () => 2).at.x).toBeCloseTo(2);
+  });
+
+  it('draws hands at a fixed size, keeping their shape', () => {
+    const near = flat(holdingHand('right'));
+    const p = placement(near, null, false);
+    expect(scene(near, p, 0).distanceTo(scene(near, p, 9))).toBeCloseTo(HAND_SIZE);
+  });
+
+  it('shows free hands where they are, in front of the cube', () => {
+    const right = flat(holdingHand('right'));
+    const p = placement(right, null, false);
+    expect(p.at.x).toBeGreaterThan(0);
+    expect(p.at.z).toBeGreaterThan(1);
   });
 });

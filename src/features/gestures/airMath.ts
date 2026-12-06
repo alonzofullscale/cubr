@@ -287,3 +287,65 @@ export function trickMove(trick: Trick, right: V3, up: V3): Move {
   const positive = quarters * turnAxis.sign;
   return { face, amount: (positive * LAYERS[face].sign) as 1 | -1 };
 }
+
+/* ---------- Where the on-screen hands go ---------- */
+
+/** Palm to palm while holding the cube face-on, in scene units: it is 3 wide, palms rest just outside. */
+export const GRIP_SPAN = 3.3;
+/** Half the cube's width and the gap left for the palm, in scene units. */
+const CUBE_HALF = 1.5;
+const PALM_GAP = (GRIP_SPAN - 2 * CUBE_HALF) / 2;
+
+/**
+ * How far from the cube's center its outline is in a direction (given in cube coordinates),
+ * plus room for the palm: the cube looks wider corner-on than face-on.
+ */
+export function cubeReach(dir: Vector3): number {
+  const d = dir.clone().normalize();
+  return CUBE_HALF * (Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z)) + PALM_GAP;
+}
+/** Wrist to middle knuckle on screen, in scene units: a hand about as tall as the cube. */
+export const HAND_SIZE = 1.5;
+/** Scene units per image height for where free hands are. */
+export const FREE_SCALE = 6;
+/** Free hands float this far in front of the cube (toward the user), in scene units. */
+export const FREE_DEPTH = 2.2;
+
+const PALM_POINTS = [0, 5, 9, 13, 17];
+const pt = (p: ArrayLike<number>, i: number) => new Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+
+/** Palm center of a hand from its flattened user-space points. */
+export function palmOf(points: ArrayLike<number>): Vector3 {
+  return PALM_POINTS.reduce((c, i) => c.add(pt(points, i)), new Vector3()).divideScalar(PALM_POINTS.length);
+}
+
+export interface Placement {
+  /** Where the palm center goes, in the scene (camera frame, cube center at the origin). */
+  at: Vector3;
+  /** Scene units per user-space unit, for drawing the hand around its palm. */
+  scale: number;
+}
+
+/**
+ * Where to draw one hand: each point p goes to `at + (p - palm) * scale`. Hands are drawn
+ * at a fixed size, so they look like hands whatever the distance from the camera. Free
+ * hands appear where they are in the picture, in front of the cube. Holding hands have
+ * their palms on the cube's outline, in the direction they are from each other; `reach`
+ * gives that distance for a direction in the scene (by default, the cube seen face-on).
+ */
+export function placement(
+  hand: ArrayLike<number>,
+  other: ArrayLike<number> | null,
+  holding: boolean,
+  reach: (dir: Vector3) => number = () => GRIP_SPAN / 2,
+): Placement {
+  const palm = palmOf(hand);
+  const size = pt(hand, 0).distanceTo(pt(hand, 9)) || 1e-6;
+  const scale = HAND_SIZE / size;
+  if (holding && other) {
+    const from = palm.clone().sub(palm.clone().add(palmOf(other)).multiplyScalar(0.5));
+    const dir = from.normalize();
+    return { at: dir.multiplyScalar(reach(dir)), scale };
+  }
+  return { at: palm.multiplyScalar(FREE_SCALE).add(new Vector3(0, 0, FREE_DEPTH)), scale };
+}

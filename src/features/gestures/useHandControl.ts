@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
-import { INITIAL_AIR, stepAir, type AirState } from './airMath';
+import { INITIAL_AIR, stepAir, toUser, type AirState, type Trick } from './airMath';
 import {
   INITIAL_HANDS,
   OneEuroFilter,
@@ -21,8 +21,8 @@ export interface HandControlRefs {
   cursors: Record<HandId, RefObject<HTMLDivElement | null>>;
 }
 
-// Finger bones between MediaPipe landmark indices.
-const BONES: [number, number][] = [
+/** Finger bones between MediaPipe landmark indices. */
+export const BONES: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
   [5, 9], [9, 10], [10, 11], [11, 12],
@@ -106,6 +106,26 @@ function releasePointer() {
   );
 }
 
+/** The hand that makes each finger trick. */
+const TRICK_HAND: Record<Trick, HandId> = { R: 'right', "R'": 'right', U: 'right', L: 'left', "L'": 'left', "U'": 'left' };
+
+/** One Euro filters for all 21 points of a hand, in user space. */
+class HandFilter {
+  private filters = Array.from({ length: 63 }, () => new OneEuroFilter(1.5, 4));
+  filter(landmarks: Landmark[], aspect: number, t: number, out: Float32Array): Float32Array {
+    landmarks.forEach((lm, i) => {
+      const p = toUser(lm, aspect);
+      out[i * 3] = this.filters[i * 3].filter(p.x, t);
+      out[i * 3 + 1] = this.filters[i * 3 + 1].filter(p.y, t);
+      out[i * 3 + 2] = this.filters[i * 3 + 2].filter(p.z, t);
+    });
+    return out;
+  }
+  reset() {
+    for (const f of this.filters) f.reset();
+  }
+}
+
 /** A pair of One Euro filters for one point. */
 class PointFilter {
   private x = new OneEuroFilter();
@@ -162,6 +182,8 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       let hands: HandsState = INITIAL_HANDS;
       let air: AirState = INITIAL_AIR;
       let mode: HandMode = useHandStore.getState().mode;
+      const handFilters = { left: new HandFilter(), right: new HandFilter() };
+      const handPoints = { left: new Float32Array(63), right: new Float32Array(63) };
       let lastVideoTime = -1;
       let lastDetect = 0;
       const skeleton = refs.skeleton.current;
@@ -199,12 +221,23 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           air = INITIAL_AIR;
           handInput.view = null;
           handInput.air = null;
+          handInput.points = { left: null, right: null };
         }
         if (mode === 'air') {
           const slots = airSlots(detected);
-          const step = stepAir(air, slots, s, video.videoWidth / video.videoHeight);
+          const aspect = video.videoWidth / video.videoHeight;
+          const step = stepAir(air, slots, s, aspect);
           air = step.state;
           handInput.tricks.push(...step.tricks);
+          for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
+          for (const id of HANDS) {
+            const lm = slots[id];
+            if (lm) handInput.points[id] = handFilters[id].filter(lm, aspect, s, handPoints[id]);
+            else {
+              handFilters[id].reset();
+              handInput.points[id] = null;
+            }
+          }
           handInput.view = step.view;
           handInput.air = step.meters;
           handInput.hands = detected.length;
