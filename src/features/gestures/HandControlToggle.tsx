@@ -9,8 +9,8 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 function statusText(status: HandStatus, hands: number, rotateHand: HandId, mode: HandMode): string {
   if (mode === 'air' && status === 'hover') {
     return hands >= 2
-      ? 'Hold your hands as if a cube were between them, palms facing each other.'
-      : 'Show both hands, as if holding the cube.';
+      ? 'Hold your hands as if a cube were between them, palms facing each other. Make a fist to reposition it.'
+      : 'Show both hands, as if holding the cube, or make a fist to reposition it.';
   }
   switch (status) {
     case 'off':
@@ -43,7 +43,8 @@ export function HandControlToggle() {
   const tracking = enabled && ['no-hand', 'hover', 'turning', 'rotating', 'holding'].includes(status);
   const airTips = [
     ['Hold', 'Hands up, palms facing each other, as if a cube were between them.'],
-    ['Turn the cube', 'Turn both hands together. Drop your hands to let go, then grab again to keep turning.'],
+    ['Reposition', 'Close either hand into a fist and move it to turn the cube around. Open it to let go.'],
+    ['Or', 'Turn both hands together while holding. Drop your hands to let go, then grab again.'],
     ['R / R′', 'Roll your right wrist: fingers away from you for R, toward you for R′.'],
     ['L / L′', 'Roll your left wrist: fingers toward you for L, away from you for L′.'],
     ['U / U′', 'Flick your right index finger to the left for U, your left index to the right for U′.'],

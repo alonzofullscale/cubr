@@ -8,6 +8,9 @@ import {
   GRIP_SPAN,
   HAND_SIZE,
   INITIAL_AIR,
+  INITIAL_FISTS,
+  stepFists,
+  type FistState,
   cubeReach,
   facing,
   palmOf,
@@ -305,5 +308,50 @@ describe('placement', () => {
     const p = placement(shapeOf(right), palmAt(right, 'right'), null, false);
     expect(p.at.x).toBeGreaterThan(0);
     expect(p.at.z).toBeGreaterThan(1);
+  });
+});
+
+describe('repositioning with a fist', () => {
+  const P = { x: 0.5, y: 0.5 };
+  const open = { pinch: 1, curl: 1.3, cursor: P, palm: P };
+  const fist = { pinch: 0.2, curl: 0.4, cursor: P, palm: { x: 0.4, y: 0.6 } };
+  const cupped = { pinch: 0.2, curl: 1.0, cursor: P, palm: P }; // wrapped around the cube, thumb near index
+
+  function run(frames: Record<Side, typeof open | null>[]) {
+    let state: FistState = INITIAL_FISTS;
+    return frames.map((hands, i) => {
+      const r = stepFists(state, hands, i / 30);
+      state = r.state;
+      return r.events.map((e) => `${e.hand}:${e.type}`).join(' ');
+    });
+  }
+
+  it('either hand closing into a fist grabs the cube at the palm, opening lets go', () => {
+    expect(run([{ left: fist, right: open }, { left: fist, right: open }, { left: open, right: open }])).toEqual([
+      '',
+      'left:down',
+      'left:up',
+    ]);
+    expect(run([{ left: open, right: fist }, { left: open, right: fist }])[1]).toBe('right:down');
+  });
+
+  it('a hand wrapped around the cube is not a grab', () => {
+    expect(run([{ left: cupped, right: cupped }, { left: cupped, right: cupped }, { left: cupped, right: cupped }])).toEqual([
+      '',
+      '',
+      '',
+    ]);
+  });
+
+  it('only the first fist moves the cube until it opens', () => {
+    expect(
+      run([
+        { left: fist, right: open },
+        { left: fist, right: open }, // left grabs
+        { left: fist, right: fist },
+        { left: fist, right: fist }, // right closes too: ignored
+        { left: open, right: fist }, // left lets go
+      ]),
+    ).toEqual(['', 'left:down', 'left:move', 'left:move', 'left:up']);
   });
 });

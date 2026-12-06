@@ -1,13 +1,26 @@
 import { useEffect, type RefObject } from 'react';
 import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
 import { Vector3 } from 'three';
-import { INITIAL_AIR, palmOf, stepAir, toUser, worldToUser, type AirHand, type AirState, type Trick } from './airMath';
+import {
+  INITIAL_AIR,
+  INITIAL_FISTS,
+  palmOf,
+  stepAir,
+  stepFists,
+  toUser,
+  worldToUser,
+  type AirHand,
+  type AirState,
+  type FistState,
+  type Trick,
+} from './airMath';
 import {
   INITIAL_HANDS,
   OneEuroFilter,
   assignHands,
   handFeatures,
   stepHands,
+  type HandFrame,
   type HandId,
   type HandsState,
   type Landmark,
@@ -189,6 +202,8 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       let air: AirState = INITIAL_AIR;
       let mode: HandMode = useHandStore.getState().mode;
       const handFilters = { left: new HandFilter(), right: new HandFilter() };
+      let fists: FistState = INITIAL_FISTS;
+      const fistFilters = { left: new PointFilter(), right: new PointFilter() };
       let lastVideoTime = -1;
       let lastDetect = 0;
       const skeleton = refs.skeleton.current;
@@ -225,6 +240,8 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           if (hands !== INITIAL_HANDS) releasePointer();
           hands = INITIAL_HANDS;
           air = INITIAL_AIR;
+          fists = INITIAL_FISTS;
+          handInput.fist = null;
           handInput.view = null;
           handInput.air = null;
           handInput.points = { left: null, right: null };
@@ -233,10 +250,36 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         if (mode === 'air') {
           const slots = airSlots(found);
           const aspect = video.videoWidth / video.videoHeight;
-          const step = stepAir(air, slots, s, aspect);
-          air = step.state;
-          handInput.tricks.push(...step.tricks);
-          for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
+
+          // A fist repositions the cube; while one is closed, holding and tricks pause.
+          const fistFrames = { left: null, right: null } as Record<HandId, HandFrame | null>;
+          for (const id of HANDS) {
+            const hand = slots[id];
+            if (!hand) {
+              fistFilters[id].reset();
+              handInput.curl[id] = null;
+              continue;
+            }
+            const f = handFeatures(hand.image as Landmark[]);
+            handInput.curl[id] = f.curl;
+            fistFrames[id] = { pinch: f.pinch, curl: f.curl, cursor: f.cursor, palm: fistFilters[id].filter(f.palm, s) };
+          }
+          const fistStep = stepFists(fists, fistFrames, s);
+          fists = fistStep.state;
+          handInput.events.push(...fistStep.events);
+          handInput.fist = fists.owner;
+
+          if (fists.owner) {
+            air = INITIAL_AIR; // grab afresh after letting go
+            handInput.view = null;
+          } else {
+            const step = stepAir(air, slots, s, aspect);
+            air = step.state;
+            handInput.tricks.push(...step.tricks);
+            for (const trick of step.tricks) handInput.trickAt[TRICK_HAND[trick]] = now;
+            handInput.view = step.view;
+            handInput.air = step.meters;
+          }
           for (const id of HANDS) {
             const hand = slots[id];
             const f = handFilters[id];
@@ -250,8 +293,6 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
               handInput.palms[id] = null;
             }
           }
-          handInput.view = step.view;
-          handInput.air = step.meters;
           handInput.hands = detected.length;
           handInput.cursors = { left: null, right: null };
           for (const id of HANDS) {
@@ -259,10 +300,19 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
             if (el) placeCursor(el, id, 'hover');
           }
           if (skeleton) {
-            const color = air.holding ? COLOR.holding : COLOR.hover;
-            drawSkeleton(skeleton, detected.map((landmarks) => ({ landmarks, color })));
+            drawSkeleton(
+              skeleton,
+              HANDS.flatMap((id) => {
+                const hand = slots[id];
+                const color = fists.owner === id ? COLOR.fist : air.holding ? COLOR.holding : COLOR.hover;
+                return hand ? [{ landmarks: hand.image as Landmark[], color }] : [];
+              }),
+            );
           }
-          setStatus(detected.length === 0 ? 'no-hand' : air.holding ? 'holding' : 'hover', detected.length);
+          setStatus(
+            detected.length === 0 ? 'no-hand' : fists.owner ? 'rotating' : air.holding ? 'holding' : 'hover',
+            detected.length,
+          );
           return;
         }
 

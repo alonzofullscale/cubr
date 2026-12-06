@@ -121,6 +121,22 @@ between them per hand, from the same tracked points, smoothed with a One Euro fi
   cube hides fingers behind it, so they read as wrapped around it. Tinted green.
 - A hand flashes blue when it makes a turn.
 
+### Air cube: real depth and a fist to reposition (added 2026-12-06)
+
+Feedback after trying it: rolling a wrist barely moved the on-screen hands, only R was reliable, and
+repositioning by turning both hands was hard.
+
+- **Real depth:** rolling a wrist tips the fingers toward or away from the camera, which the image
+  points' rough, flattened depth barely shows. The hand's angle, the index flick and the drawn hand
+  shape now come from MediaPipe's *world* landmarks (meters around the hand's center, real depth);
+  image points only say where the hand is. A test flattens the image depth to zero and still reads R.
+- **Easier triggers:** wrist roll 30° (re-arm within 12°); flick 0.25 hand sizes within 0.2 s.
+- **Fist to reposition:** either hand closed into a fist grabs the cube; moving it orbits the view
+  (the same rotate controller as Pinch mode), opening lets go. Only the first fist counts until it
+  opens; pinches mean nothing here, so a hand cupped around the imaginary cube never grabs. While a
+  fist is closed, holding and finger tricks pause, and the cube is grabbed afresh afterwards. The
+  fisted hand turns amber on screen; the card shows a fist meter per hand. Code: `stepFists`.
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach

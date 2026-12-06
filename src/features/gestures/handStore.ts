@@ -99,6 +99,8 @@ export const handInput = {
   points: none<Float32Array>(),
   /** Air cube: where each palm is in the picture, in user space, smoothed, or null. */
   palms: none<Vector3>(),
+  /** Air cube: the hand whose fist is repositioning the cube, or null. */
+  fist: null as HandId | null,
   /** Air cube: when each hand last made a turn (performance.now() ms), to flash it. */
   trickAt: { left: -Infinity, right: -Infinity } as Record<HandId, number>,
   /** Hands in view. */
@@ -118,6 +120,7 @@ export function resetHandInput() {
   handInput.air = null;
   handInput.points = none();
   handInput.palms = none();
+  handInput.fist = null;
   handInput.trickAt = { left: -Infinity, right: -Infinity };
   handInput.hands = 0;
   handInput.fps = 0;

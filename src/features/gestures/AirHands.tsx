@@ -17,6 +17,7 @@ const PALM_BONES = new Set(['0,1', '0,5', '5,9', '9,13', '13,17', '0,17']);
 const FREE = new Color('#C9D3E6');
 const HELD = new Color('#8FE0B3');
 const FLASH = new Color('#4C8DFF');
+const FIST = new Color('#F5B83D');
 const FLASH_MS = 250;
 /** How fast the hands move between free and holding placement, per second. */
 const EASE = 10;
@@ -91,7 +92,7 @@ export function AirHands() {
         out.set(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]).sub(palm).multiplyScalar(p.scale).add(p.at);
       const size = HAND_SIZE;
       const color = tmp.c
-        .copy(handInput.view ? HELD : FREE)
+        .copy(handInput.fist === id ? FIST : handInput.view ? HELD : FREE)
         .lerp(FLASH, Math.max(0, 1 - (now - handInput.trickAt[id]) / FLASH_MS));
 
       for (let i = 0; i < JOINTS; i++) {

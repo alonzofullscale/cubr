@@ -1,6 +1,13 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { LAYERS, type Face, type Move } from '../../core/moves';
-import type { Landmark } from './gestureMath';
+import {
+  INITIAL_GESTURE,
+  stepGesture,
+  type GestureState,
+  type HandEvent,
+  type HandFrame,
+  type Landmark,
+} from './gestureMath';
 
 /*
  * "Air cube": hold your hands as if a cube were between them and turn it with finger tricks.
@@ -364,4 +371,49 @@ export function placement(
     return { at: dir.multiplyScalar(reach(dir)), scale };
   }
   return { at: palm.clone().multiplyScalar(FREE_SCALE).add(new Vector3(0, 0, FREE_DEPTH)), scale };
+}
+
+/* ---------- Repositioning with a fist ---------- */
+
+export interface FistState {
+  left: GestureState;
+  right: GestureState;
+  /** The hand whose fist is moving the cube, or null. */
+  owner: Side | null;
+}
+
+export const INITIAL_FISTS: FistState = { left: INITIAL_GESTURE, right: INITIAL_GESTURE, owner: null };
+
+/**
+ * Either hand closed into a fist grabs the cube to reposition it: moving the fist turns
+ * the view, opening it lets go. Only the first fist counts until it opens. Pinches mean
+ * nothing here, so a hand wrapped around the imaginary cube never grabs by accident.
+ */
+export function stepFists(
+  state: FistState,
+  hands: Record<Side, HandFrame | null>,
+  t: number,
+): { state: FistState; events: HandEvent[] } {
+  let owner = state.owner;
+  const next: FistState = { left: state.left, right: state.right, owner };
+  const events: HandEvent[] = [];
+  for (const id of ['left', 'right'] as const) {
+    const hand = hands[id];
+    const r = stepGesture(state[id], hand && { ...hand, pinch: Infinity }, t);
+    next[id] = r.state;
+    for (const e of r.events) {
+      if (e.grip !== 'fist') continue;
+      if (e.type === 'down') {
+        if (owner === null) {
+          owner = id;
+          events.push({ ...e, hand: id });
+        }
+      } else if (owner === id) {
+        events.push({ ...e, hand: id });
+        if (e.type === 'up') owner = null;
+      }
+    }
+  }
+  next.owner = owner;
+  return { state: next, events };
 }
