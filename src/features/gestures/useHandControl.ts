@@ -95,6 +95,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       const fy = new OneEuroFilter();
       let gesture = INITIAL_GESTURE;
       let lastVideoTime = -1;
+      let lastDetect = 0;
       const skeleton = refs.skeleton.current;
       if (skeleton) {
         skeleton.width = video.videoWidth;
@@ -107,7 +108,18 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
         if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
         lastVideoTime = video.currentTime;
         const now = performance.now();
-        const landmarks = t.detect(video, now);
+        let landmarks;
+        try {
+          landmarks = t.detect(video, now);
+        } catch (e) {
+          // Stop and say so, instead of failing silently on every frame.
+          cancelAnimationFrame(frame);
+          console.error('Hand tracking failed', e);
+          fail(`Hand tracking stopped: ${e instanceof Error ? e.message : String(e)}`);
+          return;
+        }
+        if (lastDetect) handInput.fps = 0.9 * handInput.fps + 0.1 * (1000 / (now - lastDetect));
+        lastDetect = now;
 
         let hand = null;
         if (landmarks) {
@@ -121,6 +133,7 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
           fy.reset();
         }
 
+        handInput.pinch = hand?.pinch ?? null;
         const step = stepGesture(gesture, hand, now / 1000);
         gesture = step.state;
         handInput.events.push(...step.events);

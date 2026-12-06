@@ -56,6 +56,10 @@ describe('toViewport', () => {
 });
 
 describe('stepGesture', () => {
+  it('counts a realistic touching pinch (fingertip centers ~0.3 hand sizes apart)', () => {
+    expect(run([0.9, 0.32, 0.3]).events).toEqual(['down']);
+  });
+
   it('hovers without events while the hand is open', () => {
     const { state, events } = run([0.8, 0.8, 0.8]);
     expect(state.phase).toBe('hover');
@@ -69,12 +73,12 @@ describe('stepGesture', () => {
   });
 
   it('moves while pinched and releases above the open threshold', () => {
-    expect(run([0.1, 0.1, 0.2, 0.3, 0.5]).events).toEqual(['down', 'move', 'move', 'up']);
+    expect(run([0.1, 0.1, 0.3, 0.5, 0.7]).events).toEqual(['down', 'move', 'move', 'up']);
   });
 
   it('does not flicker between the close and open thresholds', () => {
-    // 0.3 is between close (0.25) and open (0.4): stays pinched, never a second down.
-    const { events } = run([0.1, 0.1, 0.3, 0.35, 0.3, 0.38, 0.3]);
+    // Between close (0.4) and open (0.6): stays pinched, never a second down.
+    const { events } = run([0.1, 0.1, 0.45, 0.55, 0.5, 0.58, 0.45]);
     expect(events.filter((e) => e === 'down')).toHaveLength(1);
     expect(events).not.toContain('up');
   });

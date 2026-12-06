@@ -1,5 +1,6 @@
 import { Button } from '../../ui/Button';
 import { useHandStore, type HandStatus } from './handStore';
+import { PinchMeter } from './PinchMeter';
 
 const STATUS_TEXT: Record<HandStatus, string> = {
   off: 'Turn the cube with your hand in front of the webcam.',
@@ -53,6 +54,8 @@ export function HandControlToggle() {
           <span style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
       )}
+
+      {enabled && ['no-hand', 'hover', 'pinched'].includes(status) && <PinchMeter />}
 
       {enabled && !seenTips && (
         <div className="tips">

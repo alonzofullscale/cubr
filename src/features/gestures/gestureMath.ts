@@ -17,9 +17,13 @@ const THUMB_TIP = 4;
 const INDEX_TIP = 8;
 const MIDDLE_KNUCKLE = 9;
 
-/** Pinch closes below this fraction of the hand size and opens above the second one. */
-export const PINCH_CLOSE = 0.25;
-export const PINCH_OPEN = 0.4;
+/**
+ * Pinch closes below this fraction of the hand size and opens above the second one.
+ * MediaPipe's fingertip points sit at the tip centers, so touching pads still read
+ * about 0.2–0.35 apart, more when the palm tilts away and looks shorter.
+ */
+export const PINCH_CLOSE = 0.4;
+export const PINCH_OPEN = 0.6;
 /** Consecutive closed frames needed before a pinch counts. */
 export const PINCH_CONFIRM_FRAMES = 2;
 /** How long the hand may vanish mid-pinch before the grab is released. */

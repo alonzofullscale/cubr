@@ -48,10 +48,16 @@ export const handInput = {
   events: [] as GestureEvent[],
   /** Written by the scene: whether the cursor is over the cube. */
   overCube: false,
+  /** Latest thumb-index distance in hand sizes, or null with no hand. */
+  pinch: null as number | null,
+  /** Hand detections per second. */
+  fps: 0,
 };
 
 export function resetHandInput() {
   handInput.cursor = null;
   handInput.events.length = 0;
   handInput.overCube = false;
+  handInput.pinch = null;
+  handInput.fps = 0;
 }
