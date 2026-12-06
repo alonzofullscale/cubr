@@ -1,19 +1,16 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, type RefObject } from 'react';
-import { Raycaster, Vector2, Vector3, type Group } from 'three';
+import type { Group } from 'three';
 import type { Move } from '../core/moves';
-import { findCubie, resolveDrag, snapToAxis, type Drag } from './dragMath';
-
-/** Pixels the pointer must travel before a drag picks its direction. */
-const THRESHOLD = 10;
+import { createDragController } from './dragController';
 
 interface Controls {
   enabled: boolean;
 }
 
 /**
- * Turn layers by dragging stickers. A drag that starts on the cube disables the orbit
- * controls; a drag on empty space orbits the camera as usual.
+ * Turn layers by dragging stickers with a mouse or finger. A drag that starts on the cube
+ * disables the orbit controls; a drag on empty space is left to OrbitControls.
  */
 export function useCubeDrag(cubiesRef: RefObject<Group | null>, onMove?: (move: Move) => void) {
   const { camera, gl, events } = useThree();
@@ -27,11 +24,22 @@ export function useCubeDrag(cubiesRef: RefObject<Group | null>, onMove?: (move: 
     const canvas = gl.domElement;
     // OrbitControls listens on this element; a capture listener runs before it.
     const target = (events.connected as HTMLElement | undefined) ?? canvas;
-    const raycaster = new Raycaster();
-    let drag: Drag | null = null;
+    const drag = createDragController({
+      camera,
+      size: () => canvas.getBoundingClientRect(),
+      cubies: () => cubiesRef.current,
+      onMove: (m) => onMoveRef.current?.(m),
+    });
+    let pointerId: number | null = null;
+
+    const local = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return [e.clientX - rect.left, e.clientY - rect.top] as const;
+    };
 
     const release = () => {
-      drag = null;
+      pointerId = null;
+      drag.up();
       if (controls) controls.enabled = true;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -39,20 +47,12 @@ export function useCubeDrag(cubiesRef: RefObject<Group | null>, onMove?: (move: 
     };
 
     function down(e: PointerEvent) {
-      if (drag || (e.pointerType === 'mouse' && e.button !== 0) || !cubiesRef.current) return;
-      const rect = canvas.getBoundingClientRect();
-      const ndc = new Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      raycaster.setFromCamera(ndc, camera);
-      const hit = raycaster.intersectObject(cubiesRef.current, true)[0];
-      const cubie = hit && findCubie(hit.object);
-      if (!hit?.face || !cubie) return;
-
-      const normal = snapToAxis(hit.face.normal.clone().transformDirection(hit.object.matrixWorld));
-      const pos = cubie.getWorldPosition(new Vector3()).round();
-      drag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, normal, pos };
+      if (pointerId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (drag.down(...local(e)) !== 'cube') {
+        drag.up();
+        return;
+      }
+      pointerId = e.pointerId;
       if (controls) controls.enabled = false;
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
@@ -60,17 +60,11 @@ export function useCubeDrag(cubiesRef: RefObject<Group | null>, onMove?: (move: 
     }
 
     function move(e: PointerEvent) {
-      if (!drag || e.pointerId !== drag.pointerId) return;
-      const delta = new Vector2(e.clientX - drag.x, e.clientY - drag.y);
-      if (delta.length() < THRESHOLD) return;
-      const rect = canvas.getBoundingClientRect();
-      const m = resolveDrag(drag, delta.normalize(), camera, rect.width, rect.height);
-      release();
-      onMoveRef.current?.(m);
+      if (e.pointerId === pointerId) drag.move(...local(e));
     }
 
     function up(e: PointerEvent) {
-      if (drag && e.pointerId === drag.pointerId) release();
+      if (e.pointerId === pointerId) release();
     }
 
     target.addEventListener('pointerdown', down, { capture: true });

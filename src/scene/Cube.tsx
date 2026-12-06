@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Matrix4, type Group, type Object3D } from 'three';
 import { solvedState, type Cubie as CubieData, type CubeState, type StickerFace } from '../core/cube';
 import { affectedCubies, moveAngle, type Move } from '../core/moves';
@@ -23,6 +23,21 @@ export interface CubeProps {
   isStickerColored?: (cubie: CubieData, face: StickerFace) => boolean;
   /** Overlays that live in the cube's space. */
   children?: ReactNode;
+}
+
+/** What child overlays and extra inputs (such as hand control) may use from their cube. */
+export interface CubeContextValue {
+  cubiesRef: RefObject<Group | null>;
+  /** Set when the cube can be turned. */
+  onMove?: (move: Move) => void;
+}
+
+const CubeContext = createContext<CubeContextValue | null>(null);
+
+export function useCubeContext(): CubeContextValue {
+  const ctx = useContext(CubeContext);
+  if (!ctx) throw new Error('useCubeContext must be used inside <Cube>');
+  return ctx;
 }
 
 interface Running {
@@ -96,6 +111,7 @@ export function Cube({ state, turn, turnMs = 150, onTurnEnd, onMove, isStickerCo
   });
 
   useCubeDrag(cubiesRef, onMove);
+  const context = useMemo(() => ({ cubiesRef, onMove }), [onMove]);
 
   return (
     <group>
@@ -109,7 +125,7 @@ export function Cube({ state, turn, turnMs = 150, onTurnEnd, onMove, isStickerCo
           />
         ))}
       </group>
-      {children}
+      <CubeContext.Provider value={context}>{children}</CubeContext.Provider>
     </group>
   );
 }

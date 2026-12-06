@@ -6,8 +6,10 @@ A 3D 3x3 cube you can play with and learn to solve, in the browser. Static site,
 - **Learn:** ten beginner's-method lessons. Each one sets up a case, plays the algorithm one move at a
   time, then lets you try it yourself.
 
-Design: [docs/2026-12-06-rubiks-cube-design.md](docs/2026-12-06-rubiks-cube-design.md) ·
-plan: [docs/2026-12-06-rubiks-cube-plan.md](docs/2026-12-06-rubiks-cube-plan.md)
+Design: [v1](docs/2026-12-06-rubiks-cube-design.md) ·
+[plan](docs/2026-12-06-rubiks-cube-plan.md) ·
+[hand gestures](docs/2026-12-06-hand-gestures-design.md) ·
+[cube scan (parked)](docs/2026-12-06-cube-scan-design.md)
 
 ```bash
 npm install
@@ -20,6 +22,11 @@ npm run build    # static files in dist/ (relative paths, so any static host wor
 
 - Drag a sticker to turn its layer; drag around the cube to orbit the camera.
 - Keys: `U D L R F B M E S`, Shift for counter-clockwise, Ctrl/Cmd+Z to undo.
+- **Hand control** (Play, and "Try it" in Learn): switch it on and use the webcam. Point to move the
+  cursor, pinch a sticker and move to turn its layer, pinch empty space to rotate the view. It uses
+  MediaPipe Hand Landmarker, loaded only when switched on (about 23 MB the first time). Video stays on
+  the device. The model and wasm are served from `public/mediapipe`, which `npm install` fills
+  (`scripts/setup-hand-model.mjs`; the model is downloaded from Google's model storage once).
 
 ## Layout
 
@@ -28,7 +35,7 @@ src/
   core/       pure cube engine: state, moves, notation, seeded scramble (no React, no three.js)
   store/      createCubeStore(): state, animation queue, {move, t} recording, dispatchMove
   scene/      <Cube state>, <Cubie>, drag + keyboard input, <Stage> canvas
-  features/   play/ and learn/, each with its own components, hooks and store
+  features/   play/, learn/ and gestures/, each with its own components, hooks and store
   lib/        Storage interface (localStorage today), time formatting
   ui/         buttons, icons, move strip, theme
 ```

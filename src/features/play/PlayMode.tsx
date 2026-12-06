@@ -1,4 +1,8 @@
 import { useStore } from 'zustand';
+import { HandControlToggle } from '../gestures/HandControlToggle';
+import { HandDriver } from '../gestures/HandDriver';
+import { HandLayer } from '../gestures/HandLayer';
+import { useHandStore } from '../gestures/handStore';
 import { ConnectedCube } from '../../scene/ConnectedCube';
 import { Stage } from '../../scene/Stage';
 import { useKeyboardMoves } from '../../scene/useKeyboardMoves';
@@ -13,6 +17,7 @@ export function PlayMode() {
   const { dispatchMove, undo } = playCube.getState();
   useKeyboardMoves(dispatchMove, undo);
   const history = useStore(playCube, (s) => s.history);
+  const handControl = useHandStore((s) => s.enabled);
 
   return (
     <div className="mode mode-play">
@@ -20,11 +25,15 @@ export function PlayMode() {
         <TimerCard />
         <PlayActions />
         <TurnButtons />
+        <HandControlToggle />
       </aside>
       <section className="viewport area-cube" aria-label="Cube">
         <Stage>
-          <ConnectedCube store={playCube} interactive />
+          <ConnectedCube store={playCube} interactive>
+            {handControl && <HandDriver />}
+          </ConnectedCube>
         </Stage>
+        <HandLayer active />
         <p className="viewport-hint">Drag a sticker to turn · drag around the cube to look</p>
       </section>
       <section className="card area-strip" aria-label="Move history">

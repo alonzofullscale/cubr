@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  INITIAL_GESTURE,
+  LOST_GRACE_S,
+  OneEuroFilter,
+  handFeatures,
+  stepGesture,
+  toViewport,
+  type GestureEvent,
+  type GestureState,
+  type Landmark,
+} from './gestureMath';
+
+/** 21 landmarks: wrist at (0.5, 0.8), middle knuckle 0.2 above, thumb and index tips `gap` apart. */
+function hand(gap: number, cx = 0.5, cy = 0.4): Landmark[] {
+  const lm: Landmark[] = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6 }));
+  lm[0] = { x: 0.5, y: 0.8 };
+  lm[9] = { x: 0.5, y: 0.6 };
+  lm[4] = { x: cx - gap / 2, y: cy };
+  lm[8] = { x: cx + gap / 2, y: cy };
+  return lm;
+}
+
+/** Feed pinch ratios (null = hand lost) at 30 fps and collect event types. */
+function run(pinches: (number | null)[], start: GestureState = INITIAL_GESTURE) {
+  let state = start;
+  const events: GestureEvent['type'][] = [];
+  pinches.forEach((p, i) => {
+    const r = stepGesture(state, p === null ? null : { pinch: p, cursor: { x: 0.5, y: 0.5 } }, i / 30);
+    state = r.state;
+    events.push(...r.events.map((e) => e.type));
+  });
+  return { state, events };
+}
+
+describe('handFeatures', () => {
+  it('measures the pinch relative to hand size', () => {
+    expect(handFeatures(hand(0.02)).pinch).toBeCloseTo(0.1);
+    expect(handFeatures(hand(0.1)).pinch).toBeCloseTo(0.5);
+  });
+
+  it('puts the cursor at the mirrored midpoint of thumb and index', () => {
+    const { cursor } = handFeatures(hand(0.02, 0.3, 0.5));
+    expect(cursor.x).toBeCloseTo(toViewport({ x: 0.3, y: 0.5 }).x);
+    expect(cursor.x).toBeGreaterThan(0.5); // hand on the image's left is the user's right
+  });
+});
+
+describe('toViewport', () => {
+  it('mirrors x and stretches the central area to fill, clamped', () => {
+    expect(toViewport({ x: 0.5, y: 0.5 })).toEqual({ x: 0.5, y: 0.5 });
+    expect(toViewport({ x: 0.85, y: 0.15 })).toEqual({ x: 0, y: 0 });
+    expect(toViewport({ x: 0.15, y: 0.85 })).toEqual({ x: 1, y: 1 });
+    expect(toViewport({ x: -1, y: 2 })).toEqual({ x: 1, y: 1 });
+  });
+});
+
+describe('stepGesture', () => {
+  it('hovers without events while the hand is open', () => {
+    const { state, events } = run([0.8, 0.8, 0.8]);
+    expect(state.phase).toBe('hover');
+    expect(events).toEqual([]);
+  });
+
+  it('needs two closed frames before a pinch counts', () => {
+    expect(run([0.8, 0.1]).events).toEqual([]);
+    expect(run([0.8, 0.1, 0.8, 0.1]).events).toEqual([]);
+    expect(run([0.8, 0.1, 0.1]).events).toEqual(['down']);
+  });
+
+  it('moves while pinched and releases above the open threshold', () => {
+    expect(run([0.1, 0.1, 0.2, 0.3, 0.5]).events).toEqual(['down', 'move', 'move', 'up']);
+  });
+
+  it('does not flicker between the close and open thresholds', () => {
+    // 0.3 is between close (0.25) and open (0.4): stays pinched, never a second down.
+    const { events } = run([0.1, 0.1, 0.3, 0.35, 0.3, 0.38, 0.3]);
+    expect(events.filter((e) => e === 'down')).toHaveLength(1);
+    expect(events).not.toContain('up');
+  });
+
+  it('keeps the grab through a short loss of the hand, releases after a longer one', () => {
+    const short = run([0.1, 0.1, null, null, 0.1]);
+    expect(short.events).toEqual(['down', 'move']);
+    const frames = Math.ceil(LOST_GRACE_S * 30) + 2;
+    const long = run([0.1, 0.1, ...Array(frames).fill(null)]);
+    expect(long.events).toEqual(['down', 'up']);
+    expect(long.state.phase).toBe('none');
+  });
+
+  it('carries the cursor position on down and move', () => {
+    const r1 = stepGesture({ ...INITIAL_GESTURE, closedFrames: 1 }, { pinch: 0.1, cursor: { x: 0.2, y: 0.3 } }, 0);
+    expect(r1.events).toEqual([{ type: 'down', at: { x: 0.2, y: 0.3 } }]);
+    const r2 = stepGesture(r1.state, { pinch: 0.1, cursor: { x: 0.25, y: 0.3 } }, 0.033);
+    expect(r2.events).toEqual([{ type: 'move', at: { x: 0.25, y: 0.3 } }]);
+  });
+});
+
+describe('OneEuroFilter', () => {
+  it('reduces jitter on a still but noisy signal', () => {
+    const f = new OneEuroFilter();
+    let rawSpread = 0;
+    let outSpread = 0;
+    let prevOut = 0.5;
+    for (let i = 0; i < 120; i++) {
+      const raw = 0.5 + (i % 2 ? 0.01 : -0.01);
+      const out = f.filter(raw, i / 30);
+      if (i > 10) {
+        rawSpread = Math.max(rawSpread, Math.abs(raw - 0.5));
+        outSpread = Math.max(outSpread, Math.abs(out - prevOut));
+      }
+      prevOut = out;
+    }
+    expect(outSpread).toBeLessThan(rawSpread / 2);
+  });
+
+  it('keeps up with a fast sweep', () => {
+    const f = new OneEuroFilter();
+    let out = 0;
+    for (let i = 0; i <= 15; i++) out = f.filter(i / 15, i / 30); // 0 to 1 in half a second
+    expect(out).toBeGreaterThan(0.85);
+  });
+});

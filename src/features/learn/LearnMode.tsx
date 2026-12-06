@@ -4,6 +4,10 @@ import { parse } from '../../core/notation';
 import { ConnectedCube } from '../../scene/ConnectedCube';
 import { Stage } from '../../scene/Stage';
 import { useKeyboardMoves } from '../../scene/useKeyboardMoves';
+import { HandControlToggle } from '../gestures/HandControlToggle';
+import { HandDriver } from '../gestures/HandDriver';
+import { HandLayer } from '../gestures/HandLayer';
+import { useHandStore } from '../gestures/handStore';
 import { learnCube, useLearnStore } from './learnStore';
 import { LessonDetails } from './LessonDetails';
 import { LessonList } from './LessonList';
@@ -56,6 +60,7 @@ export function LearnMode() {
   }, [phase, lesson, complete]);
 
   const trying = phase === 'try';
+  const handControl = useHandStore((s) => s.enabled);
   const { dispatchMove, undo } = learnCube.getState();
   useKeyboardMoves(trying ? dispatchMove : undefined, undo);
 
@@ -76,8 +81,11 @@ export function LearnMode() {
       </aside>
       <section className={`viewport area-cube ${trying ? 'is-trying' : ''}`} aria-label="Cube">
         <Stage>
-          <ConnectedCube store={learnCube} interactive={trying} isStickerColored={colored} />
+          <ConnectedCube store={learnCube} interactive={trying} isStickerColored={colored}>
+            {handControl && trying && <HandDriver />}
+          </ConnectedCube>
         </Stage>
+        <HandLayer active={trying} />
         <p className="viewport-hint">
           {trying ? 'Your turn: drag a sticker to turn' : 'Drag around the cube to look at it from any side'}
         </p>
@@ -101,6 +109,7 @@ export function LearnMode() {
           onWatch={() => setPhase('watch')}
           onNext={() => select(LESSONS[index + 1].id)}
         />
+        {trying && <HandControlToggle />}
       </aside>
     </div>
   );
