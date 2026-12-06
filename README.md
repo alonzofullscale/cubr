@@ -24,8 +24,8 @@ npm run build    # static files in dist/ (relative paths, so any static host wor
 - Keys: `U D L R F B M E S`, Shift for counter-clockwise, Ctrl/Cmd+Z to undo.
 - **Hand control** (Play, and "Try it" in Learn): switch it on and use the webcam. **Air cube**
   (default): hold your hands as if a cube were between them and use real finger tricks. Roll the
-  right wrist for R/R', the left wrist for L/L', flick an index finger sideways for U/U' or down/up for
-  M/M', and make a fist and move
+  right wrist for R/R', the left wrist for L/L', flick a finger toward the other hand to push its row (index U/U',
+  middle E'/E, ring D'/D), flick an index down/up for M/M', and make a fist and move
   it to reposition the cube. 3D hands copy yours and close around the cube while you hold it. **Pinch**: pinch a sticker to turn, make a fist to rotate. It uses
   MediaPipe Hand Landmarker, loaded only when switched on (about 23 MB the first time). Video stays on
   the device. The model and wasm are served from `public/mediapipe`, which `npm install` fills

@@ -53,6 +53,9 @@ interface Pose {
   indexShift?: number;
   /** Index fingertip moved up by this many hand sizes (in user space y). */
   indexLift?: number;
+  /** Middle and ring fingertips moved across by this many hand sizes. */
+  middleShift?: number;
+  ringShift?: number;
   /** How much of the true depth the image points keep (the camera's depth is rough and flat). */
   imageDepth?: number;
 }
@@ -66,7 +69,10 @@ const METERS = 0.09;
  * `turn` rotates the hand about its wrist. Returns the camera's two views of it: image
  * points (the inverse of `toUser`) and world points in meters (the inverse of `worldToUser`).
  */
-function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0, indexLift = 0, imageDepth = 1 }: Pose = {}): AirHand {
+function holdingHand(
+  side: Side,
+  { at, turn = new Matrix4(), indexShift = 0, indexLift = 0, middleShift = 0, ringShift = 0, imageDepth = 1 }: Pose = {},
+): AirHand {
   const mirror = side === 'left' ? -1 : 1;
   // Palm forward → palm facing the other hand.
   const face = new Matrix4().makeRotationY(deg(side === 'right' ? 90 : -90));
@@ -77,6 +83,8 @@ function holdingHand(side: Side, { at, turn = new Matrix4(), indexShift = 0, ind
       v.x += indexShift;
       v.y += indexLift;
     }
+    if (i === 12) v.x += middleShift;
+    if (i === 16) v.x += ringShift;
     return v;
   });
   return {
@@ -199,6 +207,19 @@ describe('finger tricks', () => {
     expect(play([...hold(), pair({ indexShift: 0.5 })]).tricks).toEqual(["U'"]);
   });
 
+  it('middle and ring fingers push the 2nd and 3rd rows: right E′ and D′, left E and D', () => {
+    // A finger drags its neighbours part of the way; the one that flicked moves furthest.
+    expect(play([...hold(), pair({}, { middleShift: -0.5, indexShift: -0.15, ringShift: -0.2 })]).tricks).toEqual(["E'"]);
+    expect(play([...hold(), pair({}, { ringShift: -0.5, middleShift: -0.25 })]).tricks).toEqual(["D'"]);
+    expect(play([...hold(), pair({ middleShift: 0.5, ringShift: 0.2 })]).tricks).toEqual(['E']);
+    expect(play([...hold(), pair({ ringShift: 0.5, middleShift: 0.25 })]).tricks).toEqual(['D']);
+  });
+
+  it('fingers sweeping together turn nothing: it is not clear which row was meant', () => {
+    expect(play([...hold(), pair({}, { middleShift: -0.5, ringShift: -0.45 })]).tricks).toEqual([]);
+    expect(play([...hold(), pair({}, { indexShift: -0.5, middleShift: -0.5, ringShift: -0.5 })]).tricks).toEqual([]);
+  });
+
   it('either index flicking up is M′, down is M', () => {
     expect(play([...hold(), pair({}, { indexLift: 0.5 })]).tricks).toEqual(["M'"]);
     expect(play([...hold(), pair({ indexLift: -0.5 })]).tricks).toEqual(['M']);
@@ -240,20 +261,24 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const VIEWS = AXES.flatMap((right) => AXES.filter((up) => dot(right, up) === 0).map((up) => [right, up] as const));
 
 /** Each trick in screen terms: the layer on `side`, turned `quarters` about the screen direction `about`. */
-const PHYSICAL: Record<Trick, { side: 'right' | 'left' | 'up' | 'middle'; about: 'right' | 'up'; quarters: number }> = {
+const PHYSICAL: Record<Trick, { side: 'right' | 'left' | 'up' | 'down' | 'middle' | 'equator'; about: 'right' | 'up'; quarters: number }> = {
   R: { side: 'right', about: 'right', quarters: -1 }, // front of the right layer goes up
   "R'": { side: 'right', about: 'right', quarters: 1 },
   L: { side: 'left', about: 'right', quarters: 1 }, // front of the left layer goes down
   "L'": { side: 'left', about: 'right', quarters: -1 },
   U: { side: 'up', about: 'up', quarters: -1 }, // front of the top layer goes left
   "U'": { side: 'up', about: 'up', quarters: 1 },
+  D: { side: 'down', about: 'up', quarters: 1 }, // front of the bottom layer goes right
+  "D'": { side: 'down', about: 'up', quarters: -1 },
+  E: { side: 'equator', about: 'up', quarters: 1 }, // front of the middle row goes right
+  "E'": { side: 'equator', about: 'up', quarters: -1 },
   M: { side: 'middle', about: 'right', quarters: 1 }, // front of the middle layer goes down
   "M'": { side: 'middle', about: 'right', quarters: -1 },
 };
 
 describe('trickMove', () => {
   it('makes the named move when the cube is seen from the front', () => {
-    for (const trick of ['R', "R'", 'L', "L'", 'U', "U'", 'M', "M'"] as const) {
+    for (const trick of ['R', "R'", 'L', "L'", 'U', "U'", 'E', "E'", 'D', "D'", 'M', "M'"] as const) {
       expect(formatMove(trickMove(trick, [1, 0, 0], [0, 1, 0]))).toBe(trick);
     }
   });
@@ -265,6 +290,9 @@ describe('trickMove', () => {
     expect(formatMove(trickMove('U', [1, 0, 0], [0, 0, 1]))).toBe('F');
     // Turned a quarter to the left, the middle layer between the hands is S.
     expect(trickMove('M', [0, 0, 1], [0, 1, 0]).face).toBe('S');
+    // Tipped toward you, the bottom row is the old back and the middle row is S.
+    expect(trickMove('D', [1, 0, 0], [0, 0, 1]).face).toBe('B');
+    expect(trickMove('E', [1, 0, 0], [0, 0, 1]).face).toBe('S');
   });
 
   it('matches the physical turn in all 24 orientations', () => {
@@ -273,12 +301,12 @@ describe('trickMove', () => {
         const { side, about, quarters } = PHYSICAL[trick];
         const move = trickMove(trick, right, up);
         const { axis, layer } = LAYERS[move.face];
-        if (side === 'middle') {
-          // The middle layer between the screen's left and right...
+        if (side === 'middle' || side === 'equator') {
+          // The middle layer between the screen's left and right (or top and bottom)...
           expect(layer).toBe(0);
-          expect(right[axis]).not.toBe(0);
+          expect((side === 'middle' ? right : up)[axis]).not.toBe(0);
         } else {
-          const sideDir = side === 'right' ? right : side === 'left' ? right.map((v) => -v) : up;
+          const sideDir = { right, left: right.map((v) => -v), up, down: up.map((v) => -v) }[side];
           // The layer on that side of the screen...
           expect(sideDir[axis] * layer).toBe(1);
         }

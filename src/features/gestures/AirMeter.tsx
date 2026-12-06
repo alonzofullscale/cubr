@@ -15,8 +15,8 @@ const ROWS: { id: Row; label: string; centered?: boolean; mark: number[] }[] = [
   { id: 'facing', label: 'Palms facing', mark: [(1 + FACING_HOLD) / 2] },
   { id: 'roll-left', label: 'Left wrist', centered: true, mark: [0.5 - ROLL_TURN / ROLL_RANGE / 2, 0.5 + ROLL_TURN / ROLL_RANGE / 2] },
   { id: 'roll-right', label: 'Right wrist', centered: true, mark: [0.5 - ROLL_TURN / ROLL_RANGE / 2, 0.5 + ROLL_TURN / ROLL_RANGE / 2] },
-  { id: 'flick-left', label: 'Left index', mark: [FLICK_DISTANCE / FLICK_RANGE] },
-  { id: 'flick-right', label: 'Right index', mark: [FLICK_DISTANCE / FLICK_RANGE] },
+  { id: 'flick-left', label: 'Left fingers', mark: [FLICK_DISTANCE / FLICK_RANGE] },
+  { id: 'flick-right', label: 'Right fingers', mark: [FLICK_DISTANCE / FLICK_RANGE] },
   { id: 'fist-left', label: 'Left fist', mark: [(OPEN_CURL - FIST_CLOSE) / OPEN_CURL] },
   { id: 'fist-right', label: 'Right fist', mark: [(OPEN_CURL - FIST_CLOSE) / OPEN_CURL] },
 ];

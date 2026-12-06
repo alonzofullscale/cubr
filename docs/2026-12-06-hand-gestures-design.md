@@ -202,6 +202,28 @@ through `stepAir`.
 - What the recording cannot tell is which way the user meant each move, so directions are still
   the ones checked physically, not ones learned from this video.
 
+### One finger per row (added 2026-12-06)
+
+Feedback: fingers should turn the 1st, 2nd and 3rd layers too. The columns already had their
+gestures (left wrist L, index up/down M, right wrist R); the rows now get one finger each, flicked
+toward the other hand like U, pushing that row's front away from the flicking hand:
+
+| Finger | Row | Right hand (pushes left) | Left hand (pushes right) |
+|---|---|---|---|
+| Index | 1st, top | U | U' |
+| Middle | 2nd, middle | E' | E |
+| Ring | 3rd, bottom | D' | D |
+
+- Fingers drag their neighbours, the ring finger most. The finger that swept furthest wins, and only
+  if it swept 1.4× further than the next one (`FINGER_DOMINANCE`); fingers sweeping together turn
+  nothing. Same 0.35 hand sizes within 0.2 s, cooldown and still-wrist rule as before.
+- Vertical flicks stay index only (M/M').
+- The rows follow the screen like the other tricks: after repositioning, the middle row between top
+  and bottom is whichever slice that is. Checked physically in all 24 orientations.
+- The real-hand "holding still" replay still turns nothing with all three fingers watched. The
+  recording has no middle or ring flicks, so how far a real ring finger moves on its own is
+  untested; if D fires as E (or never fires), `FINGER_DOMINANCE` is the knob.
+
 ## Approach
 
 | Option | Trade-off | Verdict |

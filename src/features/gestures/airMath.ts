@@ -22,9 +22,9 @@ import {
 export const ROLL_TURN = (20 * Math.PI) / 180;
 /** ...and come back within this before it can turn again. */
 export const ROLL_REARM = (10 * Math.PI) / 180;
-/** An index fingertip must sweep this many hand sizes across... */
+/** A fingertip must sweep this many hand sizes across... */
 export const FLICK_DISTANCE = 0.35;
-/** ...within this many seconds to flick the top layer. */
+/** ...within this many seconds to flick its layer. */
 export const FLICK_WINDOW_S = 0.2;
 /** Time before the same finger can flick again. */
 export const FLICK_COOLDOWN_S = 0.35;
@@ -42,7 +42,15 @@ export const AIR_LOST_GRACE_S = 0.5;
 
 export type Side = 'left' | 'right';
 /** The finger tricks, named after the move they make when the cube is seen from the front. */
-export type Trick = 'R' | "R'" | 'L' | "L'" | 'U' | "U'" | 'M' | "M'";
+export type Trick = 'R' | "R'" | 'L' | "L'" | 'U' | "U'" | 'E' | "E'" | 'D' | "D'" | 'M' | "M'";
+/** The fingers that flick a row, top to bottom: index the top layer, middle the middle, ring the bottom. */
+export const FINGERS = ['index', 'middle', 'ring'] as const;
+export type Finger = (typeof FINGERS)[number];
+/** What each finger's sideways flick turns, by hand: each pushes its row toward the other hand. */
+export const FINGER_TRICKS: Record<Side, Record<Finger, Trick>> = {
+  right: { index: 'U', middle: "E'", ring: "D'" },
+  left: { index: "U'", middle: 'E', ring: 'D' },
+};
 /** A trick and the hand that made it. */
 export interface HandTrick {
   trick: Trick;
@@ -50,12 +58,17 @@ export interface HandTrick {
 }
 /** A flick must point this much more one way than the other to count (sideways U or up/down M). */
 const FLICK_DOMINANCE = 1.2;
+/**
+ * Fingers drag their neighbours along (the ring finger hardly moves alone), so the flicking
+ * finger must sweep this much further than any other finger of that hand.
+ */
+export const FINGER_DOMINANCE = 1.4;
 
 const WRIST = 0;
 const INDEX_KNUCKLE = 5;
 const MIDDLE_KNUCKLE = 9;
 const PINKY_KNUCKLE = 17;
-const INDEX_TIP = 8;
+const TIP: Record<Finger, number> = { index: 8, middle: 12, ring: 16 };
 const PALM = [0, 5, 9, 13, 17];
 
 /** Camera landmark to user space. `aspect` is the image's width / height. */
@@ -84,8 +97,8 @@ export interface HandPose {
   /** Palm normal: the way the palm faces. */
   normal: Vector3;
   palm: Vector3;
-  /** Index fingertip relative to the palm center, in hand sizes. */
-  index: Vector3;
+  /** Index, middle and ring fingertips relative to the palm center, in hand sizes. */
+  tips: Record<Finger, Vector3>;
 }
 
 /**
@@ -111,7 +124,11 @@ export function handPose(hand: AirHand, aspect: number, side: Side): HandPose {
     basis: new Matrix4().makeBasis(x, up, normal),
     normal,
     palm,
-    index: p(INDEX_TIP).sub(center).divideScalar(size),
+    tips: {
+      index: p(TIP.index).sub(center).divideScalar(size),
+      middle: p(TIP.middle).sub(center).divideScalar(size),
+      ring: p(TIP.ring).sub(center).divideScalar(size),
+    },
   };
 }
 
@@ -137,13 +154,29 @@ export function facing(left: HandPose, right: HandPose): number {
   return Math.min(left.normal.dot(across), -right.normal.dot(across));
 }
 
+interface TrailPoint {
+  t: number;
+  roll: number;
+  tips: Record<Finger, { x: number; y: number }>;
+}
+
+const trailPoint = (pose: HandPose, t: number, roll: number): TrailPoint => ({
+  t,
+  roll,
+  tips: {
+    index: { x: pose.tips.index.x, y: pose.tips.index.y },
+    middle: { x: pose.tips.middle.x, y: pose.tips.middle.y },
+    ring: { x: pose.tips.ring.x, y: pose.tips.ring.y },
+  },
+});
+
 interface HandTrack {
   /** Orientation when the cube was grabbed. */
   rest: Matrix4;
   /** False after a wrist turn until the wrist comes back. */
   armed: boolean;
-  /** Recent index fingertip positions, with the wrist's roll at each, for flicks. */
-  trail: { t: number; x: number; y: number; roll: number }[];
+  /** Recent fingertip positions, with the wrist's roll at each, for flicks. */
+  trail: TrailPoint[];
   /** Time of the last flick. */
   flickAt: number;
 }
@@ -166,7 +199,7 @@ export interface AirMeters {
   facing: number | null;
   /** Each wrist's own roll about the screen's x axis (radians), apart from the whole cube's turn. */
   roll: Record<Side, number>;
-  /** Each index fingertip's sweep across the flick window, in hand sizes (+ = toward the other hand). */
+  /** Each hand's biggest fingertip sweep across the flick window, in hand sizes (toward the other hand, or up/down). */
   flick: Record<Side, number>;
 }
 
@@ -180,7 +213,7 @@ export interface AirStep {
 const track = (pose: HandPose, t: number): HandTrack => ({
   rest: pose.basis.clone(),
   armed: true,
-  trail: [{ t, x: pose.index.x, y: pose.index.y, roll: 0 }],
+  trail: [trailPoint(pose, t, 0)],
   flickAt: -Infinity,
 });
 
@@ -253,33 +286,41 @@ export function stepAir(
     }
   }
 
-  // Index flicks. Sideways: the right index pushes the top to the left (U), the left index to
-  // the right (U'). Up or down, either index: the middle layer's front goes up (M') or down (M).
+  // Finger flicks. Sideways, toward the other hand: each finger pushes its row (index the top,
+  // middle the middle, ring the bottom; see FINGER_TRICKS). Up or down, either index: the
+  // middle layer's front goes up (M') or down (M).
   const flick = { left: 0, right: 0 };
   if (lostAt === null) {
-    for (const [side, tr, toward, sideways] of [
-      ['right', right, -1, 'U'],
-      ['left', left, 1, "U'"],
+    for (const [side, tr, toward] of [
+      ['right', right, -1],
+      ['left', left, 1],
     ] as const) {
-      const { x, y } = poses[side].index;
-      tr.trail = [...tr.trail.filter((p) => t - p.t <= FLICK_WINDOW_S), { t, x, y, roll: roll[side] }];
+      tr.trail = [...tr.trail.filter((p) => t - p.t <= FLICK_WINDOW_S), trailPoint(poses[side], t, roll[side])];
       const first = tr.trail[0];
-      const across = (x - first.x) * toward; // toward the other hand
-      const lift = y - first.y; // up
-      flick[side] = Math.max(across, Math.abs(lift));
-      // A wrist rolling back to rest sweeps the fingertip too: only a still wrist flicks.
+      const now = tr.trail[tr.trail.length - 1];
+      const across = (f: Finger) => (now.tips[f].x - first.tips[f].x) * toward;
+      const lift = (f: Finger) => now.tips[f].y - first.tips[f].y;
+      // The finger that swept furthest toward the other hand, and how far the next one did.
+      const [lead, next] = [...FINGERS].sort((a, b) => across(b) - across(a));
+      flick[side] = Math.max(across(lead), Math.abs(lift('index')));
+      // A wrist rolling back to rest sweeps the fingertips too: only a still wrist flicks.
       const wristStill = tr.trail.every((p) => Math.abs(p.roll) <= ROLL_REARM);
       const ready = t - tr.flickAt > FLICK_COOLDOWN_S && tr.armed && wristStill;
       let trick: Trick | null = null;
-      if (Math.abs(lift) > FLICK_DISTANCE && Math.abs(lift) > FLICK_DOMINANCE * Math.abs(across)) {
-        trick = lift > 0 ? "M'" : 'M';
-      } else if (across > FLICK_DISTANCE && across > FLICK_DOMINANCE * Math.abs(lift)) {
-        trick = sideways;
+      const up = lift('index');
+      if (Math.abs(up) > FLICK_DISTANCE && Math.abs(up) > FLICK_DOMINANCE * Math.abs(across('index'))) {
+        trick = up > 0 ? "M'" : 'M';
+      } else if (
+        across(lead) > FLICK_DISTANCE &&
+        across(lead) > FLICK_DOMINANCE * Math.abs(lift(lead)) &&
+        across(lead) > FINGER_DOMINANCE * Math.max(0, across(next))
+      ) {
+        trick = FINGER_TRICKS[side][lead];
       }
       if (trick && ready) {
         tricks.push({ trick, hand: side });
         tr.flickAt = t;
-        tr.trail = [{ t, x, y, roll: roll[side] }];
+        tr.trail = [now];
       }
     }
   }
@@ -295,6 +336,8 @@ export function stepAir(
 /* ---------- From a trick to a move, whatever way the cube is facing ---------- */
 
 type V3 = readonly [number, number, number];
+/** Which layer a trick turns: the one on that side of the screen, or the middle layer between the sides. */
+type TrickSide = 'right' | 'left' | 'up' | 'down' | 'middle' | 'equator';
 
 /**
  * Each trick as a physical turn in screen terms: which layer (the one on `side` of the
@@ -302,13 +345,18 @@ type V3 = readonly [number, number, number];
  * right-hand rule. R: the right layer's front goes up. L: the left layer's front goes
  * down. U: the top layer's front goes left. Primes go the other way.
  */
-const TRICKS: Record<Trick, { side: 'right' | 'left' | 'up' | 'middle'; about: 'right' | 'up'; quarters: 1 | -1 }> = {
+const TRICKS: Record<Trick, { side: TrickSide; about: 'right' | 'up'; quarters: 1 | -1 }> = {
   R: { side: 'right', about: 'right', quarters: -1 },
   "R'": { side: 'right', about: 'right', quarters: 1 },
   L: { side: 'left', about: 'right', quarters: 1 },
   "L'": { side: 'left', about: 'right', quarters: -1 },
   U: { side: 'up', about: 'up', quarters: -1 },
   "U'": { side: 'up', about: 'up', quarters: 1 },
+  // The rows below the top, their front going left for the primes, right without.
+  E: { side: 'equator', about: 'up', quarters: 1 },
+  "E'": { side: 'equator', about: 'up', quarters: -1 },
+  D: { side: 'down', about: 'up', quarters: 1 },
+  "D'": { side: 'down', about: 'up', quarters: -1 },
   // The middle layer between the hands: its front goes down for M, up for M'.
   M: { side: 'middle', about: 'right', quarters: 1 },
   "M'": { side: 'middle', about: 'right', quarters: -1 },
@@ -328,15 +376,19 @@ function nearestAxis(v: V3): { axis: 0 | 1 | 2; sign: 1 | -1 } {
 /**
  * The move a trick makes, given the screen's right and up directions in cube coordinates
  * (from the camera). It turns whatever face is on that side of the screen right now, or for
- * M the middle layer between the left and right sides (E or S once the cube is turned).
+ * M the middle layer between the left and right sides and for E the one between top and
+ * bottom (whichever slice that is once the cube is turned).
  */
 export function trickMove(trick: Trick, right: V3, up: V3): Move {
   const { side, about, quarters } = TRICKS[trick];
   const neg = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+  const toward: Record<'right' | 'left' | 'up' | 'down', V3> = { right, left: neg(right), up, down: neg(up) };
   const face =
     side === 'middle'
       ? SLICE_OF[nearestAxis(right).axis]
-      : (({ axis, sign }) => FACE_OF[`${axis},${sign}`])(nearestAxis(side === 'right' ? right : side === 'left' ? neg(right) : up));
+      : side === 'equator'
+        ? SLICE_OF[nearestAxis(up).axis]
+        : (({ axis, sign }) => FACE_OF[`${axis},${sign}`])(nearestAxis(toward[side]));
   // Quarter turns about the face's positive axis, then in the face's own clockwise sense.
   const turnAxis = nearestAxis(about === 'right' ? right : up);
   const positive = quarters * turnAxis.sign;
