@@ -1,4 +1,5 @@
 import { useStore } from 'zustand';
+import { HandChip } from '../gestures/HandChip';
 import { HandControlToggle } from '../gestures/HandControlToggle';
 import { HandDriver } from '../gestures/HandDriver';
 import { HandLayer } from '../gestures/HandLayer';
@@ -24,8 +25,8 @@ export function PlayMode() {
       <aside className="column column-left">
         <TimerCard />
         <PlayActions />
-        <TurnButtons />
         <HandControlToggle />
+        <TurnButtons />
       </aside>
       <section className="viewport area-cube" aria-label="Cube">
         <Stage>
@@ -34,6 +35,7 @@ export function PlayMode() {
           </ConnectedCube>
         </Stage>
         <HandLayer active />
+        <HandChip />
         <p className="viewport-hint">Drag a sticker to turn · drag around the cube to look</p>
       </section>
       <section className="card area-strip" aria-label="Move history">

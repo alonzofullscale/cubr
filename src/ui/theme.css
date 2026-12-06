@@ -1038,7 +1038,258 @@ button {
     bottom: 32px;
   }
 
+  /* Hand control right under Scramble, before the turn buttons: on a phone it would
+     otherwise be a screen below the cube. */
   .mode-play .hand-card {
-    order: 4;
+    order: 3;
+  }
+}
+
+/* ---------- Top bar extras ---------- */
+
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* ---------- Hand control on the cube ---------- */
+
+.hand-chip {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 12px;
+  border: 1px solid rgba(45, 190, 108, 0.45);
+  border-radius: 999px;
+  background: rgba(15, 17, 21, 0.78);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.hand-chip svg {
+  color: var(--green);
+}
+
+.hand-chip:hover {
+  background: rgba(32, 36, 45, 0.92);
+  border-color: var(--green);
+}
+
+.hand-chip.is-on {
+  border-color: var(--green);
+  background: rgba(45, 190, 108, 0.16);
+}
+
+.hand-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(45, 190, 108, 0.25);
+}
+
+/* ---------- First-visit tour ---------- */
+
+.onboarding {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(6, 8, 11, 0.66);
+  backdrop-filter: blur(4px);
+  animation: fade-in 0.2s ease-out;
+}
+
+.onboarding-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  padding: 20px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: rise-in 0.25s ease-out;
+}
+
+.onboarding-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -10px 8px 0;
+}
+
+.onboarding-brand {
+  color: var(--text);
+  font-family: var(--font-head);
+}
+
+.onboarding-art {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+}
+
+.onboarding-art svg {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.5;
+}
+
+.onboarding-art.tone-blue {
+  background: radial-gradient(circle at 50% 40%, rgba(76, 141, 255, 0.28), rgba(76, 141, 255, 0.06) 70%);
+  color: var(--accent);
+}
+.onboarding-art.tone-yellow {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 213, 0, 0.22), rgba(255, 213, 0, 0.05) 70%);
+  color: #ffd500;
+}
+.onboarding-art.tone-green {
+  background: radial-gradient(circle at 50% 40%, rgba(45, 190, 108, 0.28), rgba(45, 190, 108, 0.06) 70%);
+  color: var(--green);
+}
+
+.onboarding-step {
+  margin-bottom: 4px;
+}
+
+.onboarding-title {
+  margin-bottom: 8px;
+  font: 700 22px/1.25 var(--font-head);
+  letter-spacing: -0.01em;
+}
+
+.onboarding-body {
+  color: #c9cfda;
+}
+
+.onboarding-note {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(45, 190, 108, 0.12);
+  color: #a6e9c2;
+}
+
+.onboarding-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 20px 0 16px;
+}
+
+/* Small dots, each with a full-size tap area. */
+.onboarding-dots button {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.onboarding-dots button::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #3a4150;
+  transition:
+    width 0.2s,
+    left 0.2s,
+    background 0.2s;
+}
+
+.onboarding-dots button.is-on::after {
+  left: 5px;
+  width: 18px;
+  background: var(--accent);
+}
+
+.onboarding-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 10px;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding,
+  .onboarding-panel {
+    animation: none;
+  }
+}
+
+@media (max-width: 959px) {
+  /* A bottom sheet on phones, in reach of the thumb. */
+  .onboarding {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .onboarding-panel {
+    width: 100%;
+    padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+  }
+
+  .onboarding-art {
+    height: 112px;
+  }
+
+  .hand-chip {
+    top: 10px;
+    right: 10px;
   }
 }

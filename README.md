@@ -22,6 +22,11 @@ npm run build    # static files in dist/ (relative paths, so any static host wor
 
 ## Controls
 
+- **First visit:** a three-card tour (play, learn, hands) ending on "Try hand control". The **?**
+  button in the top bar shows it again. Seen once, it is remembered (`cubr.onboarded.v1`).
+- **Use your hands:** the button on the cube turns hand control on, on every screen size. On a
+  phone, the hand control card sits right under Scramble.
+
 - Drag a sticker to turn its layer; drag around the cube to orbit the camera.
 - Keys: `U D L R F B M E S`, Shift for counter-clockwise, Ctrl/Cmd+Z to undo.
 - **Hand control** (Play, and "Try it" in Learn): switch it on and use the webcam. **Air cube**
