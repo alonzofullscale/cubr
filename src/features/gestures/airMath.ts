@@ -19,11 +19,11 @@ import {
  */
 
 /** A wrist must roll this far (radians) from the holding pose to turn a side layer. */
-export const ROLL_TURN = (30 * Math.PI) / 180;
+export const ROLL_TURN = (20 * Math.PI) / 180;
 /** ...and come back within this before it can turn again. */
-export const ROLL_REARM = (12 * Math.PI) / 180;
+export const ROLL_REARM = (10 * Math.PI) / 180;
 /** An index fingertip must sweep this many hand sizes across... */
-export const FLICK_DISTANCE = 0.25;
+export const FLICK_DISTANCE = 0.35;
 /** ...within this many seconds to flick the top layer. */
 export const FLICK_WINDOW_S = 0.2;
 /** Time before the same finger can flick again. */
@@ -142,8 +142,8 @@ interface HandTrack {
   rest: Matrix4;
   /** False after a wrist turn until the wrist comes back. */
   armed: boolean;
-  /** Recent index fingertip x positions, for flicks. */
-  trail: { t: number; x: number; y: number }[];
+  /** Recent index fingertip positions, with the wrist's roll at each, for flicks. */
+  trail: { t: number; x: number; y: number; roll: number }[];
   /** Time of the last flick. */
   flickAt: number;
 }
@@ -180,7 +180,7 @@ export interface AirStep {
 const track = (pose: HandPose, t: number): HandTrack => ({
   rest: pose.basis.clone(),
   armed: true,
-  trail: [{ t, x: pose.index.x, y: pose.index.y }],
+  trail: [{ t, x: pose.index.x, y: pose.index.y, roll: 0 }],
   flickAt: -Infinity,
 });
 
@@ -262,12 +262,14 @@ export function stepAir(
       ['left', left, 1, "U'"],
     ] as const) {
       const { x, y } = poses[side].index;
-      tr.trail = [...tr.trail.filter((p) => t - p.t <= FLICK_WINDOW_S), { t, x, y }];
+      tr.trail = [...tr.trail.filter((p) => t - p.t <= FLICK_WINDOW_S), { t, x, y, roll: roll[side] }];
       const first = tr.trail[0];
       const across = (x - first.x) * toward; // toward the other hand
       const lift = y - first.y; // up
       flick[side] = Math.max(across, Math.abs(lift));
-      const ready = t - tr.flickAt > FLICK_COOLDOWN_S && tr.armed && Math.abs(roll[side]) <= ROLL_REARM;
+      // A wrist rolling back to rest sweeps the fingertip too: only a still wrist flicks.
+      const wristStill = tr.trail.every((p) => Math.abs(p.roll) <= ROLL_REARM);
+      const ready = t - tr.flickAt > FLICK_COOLDOWN_S && tr.armed && wristStill;
       let trick: Trick | null = null;
       if (Math.abs(lift) > FLICK_DISTANCE && Math.abs(lift) > FLICK_DOMINANCE * Math.abs(across)) {
         trick = lift > 0 ? "M'" : 'M';
@@ -277,7 +279,7 @@ export function stepAir(
       if (trick && ready) {
         tricks.push({ trick, hand: side });
         tr.flickAt = t;
-        tr.trail = [{ t, x, y }];
+        tr.trail = [{ t, x, y, roll: roll[side] }];
       }
     }
   }

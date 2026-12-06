@@ -171,13 +171,36 @@ down, either hand:
 | Index flicks down | middle layer's front goes down | M |
 | Index flicks up | middle layer's front goes up | M' |
 
-- The same 0.25 hand sizes within 0.2 s as the U flick. A flick must point 1.2× more up/down than
+- The same flick distance within 0.2 s as the U flick (0.35 hand sizes since the next section). A flick must point 1.2× more up/down than
   sideways to be M, and 1.2× more sideways to be U, so a diagonal flick does nothing.
 - It turns the middle layer between the screen's left and right: after repositioning, that is E or
   S. Checked physically in all 24 orientations like the other tricks.
 - Each turn now carries the hand that made it, so the right on-screen hand flashes.
 
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
+
+### Tuned on real hands (added 2026-12-06)
+
+Feedback: the right hand turned reliably, the left hardly at all. To check this without guessing, the
+webcam recording the user shared was run through the real tracker, frame by frame, and replayed
+through `stepAir`.
+
+- **The left wrist rolls less.** Its peaks were about 28–32°, the right's 40–74°, so a 30° trigger
+  caught the left only now and then. The roll trigger is now **20°**, re-arming within **10°**. Holding
+  still, the roll noise stayed under 9°.
+- **Flick noise caused false middle-layer turns.** At rest the right index tip wandered up to 0.29
+  hand sizes within 0.2 s, past the 0.25 flick threshold: one false M while just holding. The flick
+  distance is back to **0.35**.
+- **A wrist rolling back flicked its index.** When a wrist snaps back to rest, the fingertip sweeps
+  with it (0.58 hand sizes once), and the old check only looked at the roll *now*. A flick now
+  needs the wrist unrolled (within the re-arm angle) across the whole flick window.
+- **Regression tests on real data:** `airMath.real.test.ts` replays two stretches of that recording,
+  saved as landmarks only (`__fixtures__/realHands.json`, no video): six seconds of holding still
+  (must hold throughout and turn nothing) and the left wrist's roll (must turn L', with no flick).
+  The still stretch fails on the old 0.25 flick and the roll stretch fails without the wrist-still
+  check. The 20° trigger itself is not pinned by them: the left roll in that stretch peaks at 32°.
+- What the recording cannot tell is which way the user meant each move, so directions are still
+  the ones checked physically, not ones learned from this video.
 
 ## Approach
 

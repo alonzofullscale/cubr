@@ -175,13 +175,13 @@ describe('finger tricks', () => {
   });
 
   it('a small roll does nothing', () => {
-    expect(play([...hold(), pair({}, { turn: rotX(-20) })]).tricks).toEqual([]);
+    expect(play([...hold(), pair({}, { turn: rotX(-12) })]).tricks).toEqual([]);
   });
 
   it('turns once per roll, and again only after the wrist comes back', () => {
     const rolled = pair({}, { turn: rotX(-40) });
     expect(play([...hold(), rolled, rolled, rolled]).tricks).toEqual(['R']);
-    expect(play([...hold(), rolled, pair({}, { turn: rotX(-10) }), rolled]).tricks).toEqual(['R', 'R']);
+    expect(play([...hold(), rolled, pair({}, { turn: rotX(-5) }), rolled]).tricks).toEqual(['R', 'R']);
     // Coming back is not R′.
     expect(play([...hold(), rolled, pair()]).tricks).toEqual(['R']);
   });
