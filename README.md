@@ -1,4 +1,4 @@
-# Cube
+# Cubr
 
 A 3D 3x3 cube you can play with and learn to solve, in the browser. Static site, no backend.
 
