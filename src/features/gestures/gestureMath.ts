@@ -281,3 +281,36 @@ export function stepHands(
     .map((id) => ({ type: 'up', grip: 'pinch', hand: id }));
   return { state: next, events: [...fistEvents, ...release] };
 }
+
+/* ---------- Repositioning the cube by hand ---------- */
+
+/** A hand moves the cube at this fraction of the mouse's speed: hands move further and shake. */
+export const ORBIT_GAIN = 0.35;
+/** Pixels a grabbing hand must travel before the cube starts to turn, so it holds still at rest. */
+export const ORBIT_DEAD_ZONE = 18;
+
+export interface OrbitFilter {
+  /** Start a new grab. */
+  reset(): void;
+  /** Movement of the hand in pixels to movement of the view in pixels (zero inside the dead zone). */
+  step(dx: number, dy: number): [number, number];
+}
+
+/** Calms hand movement before it turns the view: a dead zone at the start of a grab, then a lower gain. */
+export function createOrbitFilter(gain = ORBIT_GAIN, deadZone = ORBIT_DEAD_ZONE): OrbitFilter {
+  let travel = 0;
+  return {
+    reset() {
+      travel = 0;
+    },
+    step(dx, dy) {
+      const d = Math.hypot(dx, dy);
+      if (travel >= deadZone) return [dx * gain, dy * gain];
+      travel += d;
+      if (travel < deadZone || d === 0) return [0, 0];
+      // Only the part past the dead zone counts.
+      const past = (travel - deadZone) / d;
+      return [dx * past * gain, dy * past * gain];
+    },
+  };
+}

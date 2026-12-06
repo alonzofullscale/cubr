@@ -3,7 +3,10 @@ import {
   INITIAL_GESTURE,
   INITIAL_HANDS,
   LOST_GRACE_S,
+  ORBIT_DEAD_ZONE,
+  ORBIT_GAIN,
   OneEuroFilter,
+  createOrbitFilter,
   assignHands,
   handFeatures,
   stepGesture,
@@ -217,5 +220,28 @@ describe('OneEuroFilter', () => {
     let out = 0;
     for (let i = 0; i <= 15; i++) out = f.filter(i / 15, i / 30);
     expect(out).toBeGreaterThan(0.85);
+  });
+});
+
+describe('createOrbitFilter', () => {
+  it('ignores the small shake of a hand at rest', () => {
+    const f = createOrbitFilter();
+    // Jitter of a few pixels back and forth: 12 px of travel in all, inside the dead zone.
+    const moved = [2, -2, 3, -3, 2].map((d) => f.step(d, 0));
+    expect(moved.every(([x, y]) => x === 0 && y === 0)).toBe(true);
+  });
+
+  it('past the dead zone, turns at a lower gain than the mouse', () => {
+    const f = createOrbitFilter();
+    const first = f.step(ORBIT_DEAD_ZONE + 10, 0);
+    expect(first[0]).toBeCloseTo(10 * ORBIT_GAIN);
+    expect(f.step(100, 0)[0]).toBeCloseTo(100 * ORBIT_GAIN);
+  });
+
+  it('a new grab starts with a fresh dead zone', () => {
+    const f = createOrbitFilter();
+    f.step(100, 0);
+    f.reset();
+    expect(f.step(ORBIT_DEAD_ZONE - 1, 0)).toEqual([0, 0]);
   });
 });

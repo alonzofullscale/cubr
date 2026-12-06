@@ -149,6 +149,17 @@ hands shared; real hands are never still and tracking adds noise, so the cube wo
   no longer facing each other (below 0.1, which includes palms toward the camera), or after a hand is
   lost for 0.5 s, so a quick trick or a noisy frame never drops it.
 
+### Calmer repositioning (added 2026-12-06)
+
+Feedback: repositioning with a fist was too sensitive. The camera's central area is stretched to fill
+the view, and the turn then used the mouse's rate (a full turn per screen height), so a small hand
+movement swung the cube most of the way round, and the shake at rest moved it too.
+
+- A grabbing hand moves the view at 0.35 of the mouse's rate (`ORBIT_GAIN`).
+- Nothing turns until the hand has moved 18 px from where it grabbed (`ORBIT_DEAD_ZONE`), so a
+  fist held still keeps the cube still. Both live in `createOrbitFilter`, used by both modes' fists.
+- The fist's position is smoothed harder than a pointer (One Euro, min cutoff 0.6 Hz, beta 3).
+
 The non-goal "two-hand gestures" below referred to a gesture alphabet; it is superseded by this.
 
 ## Approach

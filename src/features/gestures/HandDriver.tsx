@@ -5,7 +5,7 @@ import { createDragController, type DragController } from '../../scene/dragContr
 import { useCubeContext } from '../../scene/Cube';
 import { AirHands } from './AirHands';
 import { trickMove } from './airMath';
-import type { HandId } from './gestureMath';
+import { createOrbitFilter, type HandId } from './gestureMath';
 import { handInput } from './handStore';
 
 interface Controls {
@@ -49,6 +49,9 @@ export function HandDriver() {
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
+  /** Calms a grabbing hand before it turns the view; fresh for each grab. */
+  const calm = useMemo(() => createOrbitFilter(), []);
+
   const drags = useMemo(() => {
     const turn = (): DragController =>
       createDragController({
@@ -69,10 +72,13 @@ export function HandDriver() {
         size: () => sizeRef.current,
         cubies: () => null, // never grabs a sticker: every grab rotates
         onMove: () => {},
-        onOrbit: (dx, dy) => orbit(camera, controls, dx, dy, sizeRef.current.height),
+        onOrbit: (dx, dy) => {
+          const [x, y] = calm.step(dx, dy);
+          if (x || y) orbit(camera, controls, x, y, sizeRef.current.height);
+        },
       }),
     };
-  }, [camera, controls, cubiesRef]);
+  }, [camera, controls, cubiesRef, calm]);
 
   useFrame(() => {
     const events = handInput.events.splice(0);
@@ -87,6 +93,7 @@ export function HandDriver() {
     const { width, height } = sizeRef.current;
     for (const e of events) {
       const drag = e.grip === 'fist' ? drags.rotate : drags[e.hand];
+      if (e.grip === 'fist' && e.type === 'down') calm.reset();
       if (e.type === 'up') drag.up();
       else if (e.type === 'down') drag.down(e.at.x * width, e.at.y * height);
       else drag.move(e.at.x * width, e.at.y * height);

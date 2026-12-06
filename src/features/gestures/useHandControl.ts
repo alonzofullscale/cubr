@@ -147,8 +147,12 @@ class HandFilter {
 
 /** A pair of One Euro filters for one point. */
 class PointFilter {
-  private x = new OneEuroFilter();
-  private y = new OneEuroFilter();
+  private x: OneEuroFilter;
+  private y: OneEuroFilter;
+  constructor(minCutoff?: number, beta?: number) {
+    this.x = new OneEuroFilter(minCutoff, beta);
+    this.y = new OneEuroFilter(minCutoff, beta);
+  }
   filter(p: Point, t: number): Point {
     return { x: this.x.filter(p.x, t), y: this.y.filter(p.y, t) };
   }
@@ -203,7 +207,8 @@ export function useHandControl(active: boolean, refs: HandControlRefs) {
       let mode: HandMode = useHandStore.getState().mode;
       const handFilters = { left: new HandFilter(), right: new HandFilter() };
       let fists: FistState = INITIAL_FISTS;
-      const fistFilters = { left: new PointFilter(), right: new PointFilter() };
+      // Steadier than a pointer: a fist moving the cube should glide, not shake.
+      const fistFilters = { left: new PointFilter(0.6, 3), right: new PointFilter(0.6, 3) };
       let lastVideoTime = -1;
       let lastDetect = 0;
       const skeleton = refs.skeleton.current;
