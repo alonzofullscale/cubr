@@ -26,7 +26,7 @@ npm run build    # static files in dist/ (relative paths, so any static host wor
 
 ## Controls
 
-- **First visit:** a three-card tour (play, learn, hands) ending on "Try hand control". The **?**
+- **First visit:** a four-card tour (play, learn, scan, hands) ending on "Try hand control". The **?**
   button in the top bar shows it again. Seen once, it is remembered (`cubr.onboarded.v1`).
 - **Use your hands:** the button on the cube turns hand control on, on every screen size. On a
   phone, the hand control card sits right under Scramble.

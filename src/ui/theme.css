@@ -1733,3 +1733,46 @@ button {
     height: 240px;
   }
 }
+
+/* The cube's caption sits under it, not over it. */
+.review-cube .stage {
+  height: calc(100% - 24px) !important;
+}
+
+.review-cube .viewport-hint {
+  bottom: 0;
+}
+
+/* Phones: everything a step needs fits between the top bar and the tabs, without scrolling. */
+@media (max-width: 959px) {
+  .phase-scan .scan-card {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 12px;
+  }
+
+  .phase-scan .scan-step-head,
+  .phase-scan .scan-progress {
+    grid-column: 1 / -1;
+  }
+
+  .phase-scan .scan-preview {
+    height: 80px;
+  }
+
+  .phase-scan .scan-view {
+    width: min(100%, max(200px, calc(100dvh - 485px)));
+  }
+
+  .phase-scan .scan-camera {
+    gap: 8px;
+  }
+
+  .mode-scan.phase-solve .area-cube {
+    height: max(260px, calc(100dvh - 486px));
+    min-height: 0;
+    padding: 0;
+  }
+}

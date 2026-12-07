@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../../ui/Button';
-import { BookIcon, CloseIcon, CubeIcon, HandIcon } from '../../ui/icons';
+import { BookIcon, CloseIcon, CubeIcon, HandIcon, ScanIcon } from '../../ui/icons';
 import { LESSONS } from '../learn/lessons';
 import { useOnboarding } from './onboardingStore';
 
@@ -35,6 +35,13 @@ function cards(phone: boolean): Card[] {
       body: `${LESSONS.length} short lessons take you through the beginner's method. Watch each step, then try it yourself on the same cube.`,
     },
     {
+      id: 'scan',
+      icon: <ScanIcon />,
+      tone: 'blue',
+      title: 'Stuck on a real cube?',
+      body: 'Open Scan and show its six faces to your camera. You get a 3D copy of your cube and the next move to make, all the way to solved.',
+    },
+    {
       id: 'hands',
       icon: <HandIcon />,
       tone: 'green',
@@ -46,7 +53,7 @@ function cards(phone: boolean): Card[] {
 }
 
 /**
- * First-visit tour: what you can do here, in three cards, ending on hand control. Opens by
+ * First-visit tour: what you can do here, in four cards, ending on hand control. Opens by
  * itself once; the help button in the top bar brings it back.
  */
 export function Onboarding({ onTryHands }: { onTryHands: () => void }) {
