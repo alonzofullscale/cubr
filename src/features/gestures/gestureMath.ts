@@ -284,8 +284,12 @@ export function stepHands(
 
 /* ---------- Repositioning the cube by hand ---------- */
 
-/** A hand moves the cube at this fraction of the mouse's speed: hands move further and shake. */
-export const ORBIT_GAIN = 0.35;
+/**
+ * A hand moves the cube at this fraction of the mouse's speed: hands move further and shake.
+ * At 0.35, sweeping a fist across half the camera picture turned the cube only about 90°,
+ * which felt sluggish; the dead zone below, not a low gain, keeps a resting fist still.
+ */
+export const ORBIT_GAIN = 0.6;
 /** Pixels a grabbing hand must travel before the cube starts to turn, so it holds still at rest. */
 export const ORBIT_DEAD_ZONE = 18;
 
