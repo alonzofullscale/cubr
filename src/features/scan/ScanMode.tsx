@@ -13,6 +13,7 @@ import { MoveStrip } from '../../ui/MoveStrip';
 import { useAlgorithmPlayer } from '../learn/useAlgorithmPlayer';
 import { usePlayStore } from '../play/playStore';
 import { FaceletNet } from './FaceletNet';
+import { MoveArrow } from './MoveArrow';
 import { moveWords } from './moveWords';
 import { ScanCamera } from './ScanCamera';
 import { scanCube, UNSURE, useScanStore } from './scanStore';
@@ -35,14 +36,7 @@ export function ScanMode({ onPlay }: { onPlay: () => void }) {
         {phase === 'intro' && <IntroArt />}
         {phase === 'scan' && <ScanArea />}
         {phase === 'review' && <ReviewArea />}
-        {phase === 'solve' && (
-          <>
-            <Stage>
-              <ConnectedCube store={scanCube} />
-            </Stage>
-            <p className="viewport-hint">Hold your cube like this: yellow on top, green facing you</p>
-          </>
-        )}
+        {phase === 'solve' && <SolveView />}
       </section>
     </div>
   );
@@ -199,7 +193,28 @@ function ReviewArea() {
   const errors = useScanStore((s) => s.errors);
   const setSticker = useScanStore((s) => s.setSticker);
   const flagged = useMemo(() => new Set(errors.flatMap((e) => e.stickers)), [errors]);
-  return <FaceletNet facelets={facelets} confidence={confidence} flagged={flagged} onChange={setSticker} />;
+  // The digital copy of your cube, once the colors make a real cube.
+  const cube = useMemo(() => {
+    const r = fromFacelets(facelets);
+    return r.ok ? r.state : null;
+  }, [facelets]);
+  return (
+    <div className="review-area">
+      <div className={`review-cube ${cube ? '' : 'is-invalid'}`}>
+        {cube ? (
+          <>
+            <Stage>
+              <Cube state={cube} />
+            </Stage>
+            <p className="viewport-hint">Your cube. Drag to look around it.</p>
+          </>
+        ) : (
+          <p className="muted small">Your cube appears here once the colors make a real cube.</p>
+        )}
+      </div>
+      <FaceletNet facelets={facelets} confidence={confidence} flagged={flagged} onChange={setSticker} />
+    </div>
+  );
 }
 
 /* ---------- Solving ---------- */
@@ -212,6 +227,8 @@ function SolveCard() {
   const idle = useStore(scanCube, isIdle);
   const { reset } = player;
   useEffect(() => reset(), [solution, reset]);
+  const setMoveIndex = useScanStore((s) => s.setMoveIndex);
+  useEffect(() => setMoveIndex(player.index), [player.index, setMoveIndex]);
 
   const done = player.index >= solution.length;
   const move = solution[player.index];
@@ -234,7 +251,7 @@ function SolveCard() {
             <span className="solve-notation mono">{formatMove(move)}</span>
             <span className="solve-words">{moveWords(move)}</span>
           </div>
-          <p className="muted small">Do this on your cube, then tap Next to see the next move.</p>
+          <p className="muted small">Turn your cube the way the pink arrow shows, then tap Next.</p>
         </>
       )}
       <MoveStrip moves={solution} current={player.index} showNext label="Solution" />
@@ -254,6 +271,22 @@ function SolveCard() {
         Back to the colors
       </button>
     </section>
+  );
+}
+
+/** Your cube on screen, with an arrow on the layer to turn next. */
+function SolveView() {
+  const solution = useScanStore((s) => s.solution) ?? [];
+  const index = useScanStore((s) => s.moveIndex);
+  const idle = useStore(scanCube, isIdle);
+  const move = idle ? solution[index] : undefined;
+  return (
+    <>
+      <Stage>
+        <ConnectedCube store={scanCube}>{move && <MoveArrow key={index} move={move} />}</ConnectedCube>
+      </Stage>
+      <p className="viewport-hint">Hold your cube like this: yellow on top, green facing you</p>
+    </>
   );
 }
 

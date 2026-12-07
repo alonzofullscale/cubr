@@ -3,7 +3,8 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { PerspectiveCamera } from 'three';
 
-const VIEW = [1, 0.82, 1.25] as const;
+/** Where the camera looks from (before fitting its distance). */
+export const VIEW = [1, 0.82, 1.25] as const;
 /** Radius of a sphere around the cube with some breathing room. */
 const FIT_RADIUS = 2.7;
 

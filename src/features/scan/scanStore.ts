@@ -30,7 +30,10 @@ interface ScanState {
   solution: Move[] | null;
   solving: boolean;
   solveError: string | null;
+  /** The solution move that is up next (solution.length once solved). */
+  moveIndex: number;
 
+  setMoveIndex: (index: number) => void;
   begin: () => void;
   /** Store a face and move to the next step (or to the review after the sixth). */
   capture: (face: StickerFace, labs: Lab[]) => void;
@@ -58,7 +61,9 @@ export const useScanStore = create<ScanState>()((set, get) => ({
   solution: null,
   solving: false,
   solveError: null,
+  moveIndex: 0,
 
+  setMoveIndex: (moveIndex) => set({ moveIndex }),
   begin: () => {
     warmSolver();
     set({ phase: 'scan', step: 0, faces: {}, solution: null, solveError: null });

@@ -8,7 +8,9 @@ Play it: https://alonzofullscale.github.io/cubr/
 - **Learn:** ten beginner's-method lessons. Each one sets up a case, plays the algorithm one move at a
   time, then lets you try it yourself.
 - **Scan:** show your real cube's six faces to the camera (or enter the colors by hand), fix any
-  misread sticker, then follow the solution one move at a time, in notation and in words.
+  misread sticker, and see a 3D copy of your cube. Then follow the solution one move at a time: a
+  pink arrow on the 3D cube shows which layer to turn and which way, with the move in notation
+  and in words.
 
 Design: [v1](docs/2026-12-06-rubiks-cube-design.md) ·
 [plan](docs/2026-12-06-rubiks-cube-plan.md) ·
