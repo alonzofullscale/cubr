@@ -1,24 +1,22 @@
 import type { StickerFace } from '../../core/cube';
 
 export interface ScanStep {
+  /** The side to point at the camera, named by its middle square. */
   face: StickerFace;
-  /** Short name of the color toward the camera. */
-  color: string;
-  /** How to hold the cube, from the previous step. */
-  hold: string;
-  /** Rotation (radians, xyz) that turns the 3D preview so this face points at you. */
-  preview: [number, number, number];
+  /** The side that must be on top while scanning it. */
+  top: StickerFace;
 }
 
 /**
- * Six holds that read every face in the orientation the facelet string wants: sides with
- * yellow on top, then yellow with blue at the top, then white with green at the top.
+ * Six holds that read every face in the orientation the facelet string wants: the four sides
+ * with yellow on top, then yellow with blue on top, then white with green on top. Told by
+ * color only, never by left or right: those flip with a selfie camera.
  */
 export const SCAN_STEPS: readonly ScanStep[] = [
-  { face: 'F', color: 'green', hold: 'Green center toward the camera, yellow center on top.', preview: [0, 0, 0] },
-  { face: 'R', color: 'orange', hold: 'Turn the whole cube a quarter to the left: orange toward the camera, yellow still on top.', preview: [0, -Math.PI / 2, 0] },
-  { face: 'B', color: 'blue', hold: 'A quarter to the left again: blue toward the camera, yellow on top.', preview: [0, Math.PI, 0] },
-  { face: 'L', color: 'red', hold: 'Once more to the left: red toward the camera, yellow on top.', preview: [0, Math.PI / 2, 0] },
-  { face: 'U', color: 'yellow', hold: 'Turn left again so green faces the camera, then tip the top toward the camera: yellow faces it, green at the bottom.', preview: [Math.PI / 2, 0, 0] },
-  { face: 'D', color: 'white', hold: 'Go back to green facing the camera, then tip the bottom toward the camera: white faces it, green at the top.', preview: [-Math.PI / 2, 0, 0] },
+  { face: 'F', top: 'U' },
+  { face: 'R', top: 'U' },
+  { face: 'B', top: 'U' },
+  { face: 'L', top: 'U' },
+  { face: 'U', top: 'B' },
+  { face: 'D', top: 'F' },
 ];

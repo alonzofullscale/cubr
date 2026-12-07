@@ -62,6 +62,9 @@ Every turn, whatever its source, goes through one `dispatchMove`, which queues t
 - `core/facelets.ts` reads and writes the standard 54-letter facelet string (URFDLB) and says what
   is wrong with an impossible cube (wrong counts, a piece that does not exist, a flipped edge, a
   twisted corner, two swapped pieces), naming the stickers to check.
+- First scan: a six-card guide (`ScanGuide.tsx`, remembered as `cubr.scanGuide.v1`), also behind
+  "How to scan". Each side is asked for by two colors only, the middle square at the camera and the
+  one on top, because left and right flip with a selfie camera.
 - `features/scan/`: the camera reads the middle of each of the nine cells ten times a second and
   captures once the expected face is held still. Colors are matched in Lab against your own six
   centers, nine stickers per color, so lighting affects the references as much as the stickers.

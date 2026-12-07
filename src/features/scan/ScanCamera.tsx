@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StickerFace } from '../../core/cube';
 import { CameraUnavailable, closeCamera, openCamera } from '../../lib/camera';
+import { isTouch } from '../../lib/touch';
 import { Button } from '../../ui/Button';
 import { CameraSwitchIcon } from '../../ui/icons';
 import { couldBe, guessFamily, rgbToLab, type Lab, type Rgb } from './colors';
@@ -15,11 +16,12 @@ const STEADY_MS = 800;
 /** How much any sticker's reading may wander while "still" (Lab units). */
 const STEADY_SPREAD = 9;
 const SAMPLE_SIZE = 60;
+/** How long one face may take before help is offered. */
+const STUCK_MS = 10_000;
 
 type Hint = 'searching' | 'steady' | 'wrong-face' | 'captured';
 
 const labDistance = (p: Lab, q: Lab) => Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b);
-const touch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 interface ScanCameraProps {
   face: StickerFace;
@@ -33,10 +35,15 @@ interface ScanCameraProps {
  */
 export function ScanCamera({ face, color, onCapture }: ScanCameraProps) {
   // Phones scan with the back camera (phone in one hand, cube in the other); laptops have one.
-  const [facing, setFacing] = useState<'user' | 'environment'>(() => (touch() ? 'environment' : 'user'));
+  const [facing, setFacing] = useState<'user' | 'environment'>(() => (isTouch() ? 'environment' : 'user'));
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<Hint>('searching');
   const [seen, setSeen] = useState<string | null>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setStuck(true), STUCK_MS);
+    return () => clearTimeout(timer);
+  }, [face]);
   const video = useRef<HTMLVideoElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const dots = useRef<(HTMLSpanElement | null)[]>([]);
@@ -147,9 +154,9 @@ export function ScanCamera({ face, color, onCapture }: ScanCameraProps) {
   }, [face, facing]);
 
   const status = {
-    searching: `Fill the square with the ${color} face.`,
+    searching: `Fill the square with the ${color} side.`,
     steady: 'Hold still…',
-    'wrong-face': seen ? `That looks like the ${seen} face. Turn the cube so ${color} faces the camera.` : `Turn the cube so ${color} faces the camera.`,
+    'wrong-face': seen ? `That’s the ${seen} side. Show the side with ${color} in the middle.` : `Show the side with ${color} in the middle.`,
     captured: 'Got it!',
   }[hint];
 
@@ -177,7 +184,7 @@ export function ScanCamera({ face, color, onCapture }: ScanCameraProps) {
         </div>
       </div>
       <p className={`scan-status hint-${hint}`} aria-live="polite">
-        {status}
+        {stuck && (hint === 'searching' || hint === 'steady') ? 'Stuck? Put one circle on each sticker, add light, then tap Capture.' : status}
       </p>
       <div className="scan-camera-actions">
         <Button

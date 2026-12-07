@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useStore } from 'zustand';
-import { solvedState, type Cubie, type CubeState, type StickerFace } from '../../core/cube';
-import { fromFacelets } from '../../core/facelets';
+import { solvedState, type CubeState, type StickerFace } from '../../core/cube';
+import { COLOR_NAMES, fromFacelets } from '../../core/facelets';
 import { formatMove } from '../../core/notation';
 import { ConnectedCube } from '../../scene/ConnectedCube';
 import { Cube } from '../../scene/Cube';
@@ -12,10 +12,13 @@ import { BackIcon, CheckIcon, NextIcon, ScanIcon } from '../../ui/icons';
 import { MoveStrip } from '../../ui/MoveStrip';
 import { useAlgorithmPlayer } from '../learn/useAlgorithmPlayer';
 import { usePlayStore } from '../play/playStore';
+import { FaceDiagram } from './FaceDiagram';
 import { FaceletNet } from './FaceletNet';
 import { MoveArrow } from './MoveArrow';
 import { moveWords } from './moveWords';
 import { ScanCamera } from './ScanCamera';
+import { ScanGuide } from './ScanGuide';
+import { useScanGuide } from './scanGuideStore';
 import { scanCube, UNSURE, useScanStore } from './scanStore';
 import { SCAN_STEPS } from './scanSteps';
 
@@ -38,7 +41,17 @@ export function ScanMode({ onPlay }: { onPlay: () => void }) {
         {phase === 'review' && <ReviewArea />}
         {phase === 'solve' && <SolveView />}
       </section>
+      <ScanGuide />
     </div>
+  );
+}
+
+function ColorName({ face }: { face: StickerFace }) {
+  return (
+    <span className="color-name">
+      <i className={`sticker-${face}`} />
+      {COLOR_NAMES[face].toUpperCase()}
+    </span>
   );
 }
 
@@ -46,20 +59,21 @@ export function ScanMode({ onPlay }: { onPlay: () => void }) {
 
 function IntroCard() {
   const begin = useScanStore((s) => s.begin);
+  const { seen, show } = useScanGuide();
   const byHand = useScanStore((s) => s.enterByHand);
   return (
     <section className="card scan-card" aria-label="Scan your cube">
       <h2 className="scan-title">Solve your real cube</h2>
-      <p>Show each of its six faces to the camera. Cubя reads the colors, then shows you how to solve it, one move at a time.</p>
+      <p>Show its 6 sides to the camera. Cubя then tells you every move, one at a time. It takes about a minute.</p>
       <ul className="scan-tips small muted">
-        <li>Good, even light; avoid glare on the stickers.</li>
-        <li>On a phone, the back camera is used: cube in one hand, phone in the other.</li>
-        <li>Nothing leaves your device.</li>
+        <li>Never done this? Tap “How to scan” below.</li>
+        <li>The video never leaves your device.</li>
       </ul>
       <div className="scan-actions">
-        <Button variant="primary" icon={<ScanIcon />} onClick={begin}>
+        <Button variant="primary" icon={<ScanIcon />} onClick={seen ? begin : show}>
           Start scanning
         </Button>
+        <Button onClick={show}>How to scan (step by step)</Button>
         <Button onClick={byHand}>Enter colors by hand</Button>
       </div>
     </section>
@@ -84,18 +98,23 @@ function StepCard() {
   const faces = useScanStore((s) => s.faces);
   const goToStep = useScanStore((s) => s.goToStep);
   const restart = useScanStore((s) => s.restart);
-  const { face, hold, preview } = SCAN_STEPS[step];
-  const onlyThisFace = useCallback((_: Cubie, f: StickerFace) => f === face, [face]);
+  const showGuide = useScanGuide((s) => s.show);
+  const { face, top } = SCAN_STEPS[step];
 
   return (
     <section className="card scan-card" aria-label="Scan step">
       <div className="scan-step-head">
         <span className="card-title">
-          Face {step + 1} of 6
+          Side {step + 1} of 6
         </span>
-        <button type="button" className="link-btn small" onClick={restart}>
-          Cancel
-        </button>
+        <span className="scan-links">
+          <button type="button" className="link-btn small" onClick={showGuide}>
+            How to scan
+          </button>
+          <button type="button" className="link-btn small" onClick={restart}>
+            Cancel
+          </button>
+        </span>
       </div>
       <ol className="scan-progress" aria-label="Faces">
         {SCAN_STEPS.map((s, i) => (
@@ -103,7 +122,7 @@ function StepCard() {
             <button
               type="button"
               className={`scan-pip sticker-${s.face} ${i === step ? 'is-current' : ''} ${faces[s.face] ? 'is-done' : ''}`}
-              aria-label={`${s.color} face${faces[s.face] ? ', scanned' : ''}${i === step ? ', now' : ''}`}
+              aria-label={`${COLOR_NAMES[s.face]} side${faces[s.face] ? ', scanned' : ''}${i === step ? ', now' : ''}`}
               aria-current={i === step ? 'step' : undefined}
               onClick={() => goToStep(i)}
             >
@@ -112,14 +131,17 @@ function StepCard() {
           </li>
         ))}
       </ol>
-      <div className="scan-preview" aria-hidden="true">
-        <Stage>
-          <group rotation={preview}>
-            <Cube state={SOLVED_CUBE} isStickerColored={onlyThisFace} />
-          </group>
-        </Stage>
+      <div className="scan-diagram">
+        <FaceDiagram stickers={`    ${face}    `} top={top} />
       </div>
-      <p className="scan-hold">{hold}</p>
+      <ol className="scan-hold">
+        <li>
+          <ColorName face={face} /> middle square <b>at the camera</b>
+        </li>
+        <li>
+          <ColorName face={top} /> middle square <b>on top</b>
+        </li>
+      </ol>
     </section>
   );
 }
@@ -127,8 +149,11 @@ function StepCard() {
 function ScanArea() {
   const step = useScanStore((s) => s.step);
   const capture = useScanStore((s) => s.capture);
-  const { face, color } = SCAN_STEPS[step];
-  return <ScanCamera key={face} face={face} color={color} onCapture={(labs) => capture(face, labs)} />;
+  const guideOpen = useScanGuide((s) => s.open);
+  const { face } = SCAN_STEPS[step];
+  // No camera behind the guide: it would go on capturing.
+  if (guideOpen) return null;
+  return <ScanCamera key={face} face={face} color={COLOR_NAMES[face]} onCapture={(labs) => capture(face, labs)} />;
 }
 
 /* ---------- Review ---------- */
@@ -154,11 +179,17 @@ function ReviewCard({ onPlay }: { onPlay: () => void }) {
             : 'Looks right. Compare it with your cube, then solve it.'}
         </p>
       ) : (
+        <>
+        <p>
+          <b>Something was read wrong.</b> Hold your cube next to the screen, tap any square that doesn’t match, then tap its real color. If lots
+          are wrong, tap Scan again and check which color is <b>on top</b> for each side.
+        </p>
         <ul className="scan-errors" role="alert">
           {errors.map((e, i) => (
             <li key={i}>{e.message}</li>
           ))}
         </ul>
+        </>
       )}
       {solveError && (
         <p className="hand-error" role="alert">
@@ -251,7 +282,14 @@ function SolveCard() {
             <span className="solve-notation mono">{formatMove(move)}</span>
             <span className="solve-words">{moveWords(move)}</span>
           </div>
-          <p className="muted small">Turn your cube the way the pink arrow shows, then tap Next.</p>
+          {player.index === 0 ? (
+            <p className="solve-first small">
+              <b>First, hold your cube:</b> <ColorName face="U" /> middle on top, <ColorName face="F" /> middle facing you. Keep it that way the
+              whole time.
+            </p>
+          ) : (
+            <p className="muted small">Turn your cube the way the pink arrow shows, then tap Next.</p>
+          )}
         </>
       )}
       <MoveStrip moves={solution} current={player.index} showNext label="Solution" />

@@ -1438,12 +1438,6 @@ button {
   outline-offset: 2px;
 }
 
-.scan-preview {
-  position: relative;
-  height: 150px;
-  border-radius: 12px;
-  background: radial-gradient(circle at 50% 45%, #1b1f28 0%, var(--bg) 75%);
-}
 
 .scan-hold {
   font-weight: 500;
@@ -1696,9 +1690,6 @@ button {
     width: 100%;
   }
 
-  .scan-preview {
-    height: 120px;
-  }
 }
 
 /* Review: the digital copy of the scanned cube above the unfolded net. */
@@ -1758,9 +1749,6 @@ button {
     grid-column: 1 / -1;
   }
 
-  .phase-scan .scan-preview {
-    height: 80px;
-  }
 
   .phase-scan .scan-view {
     width: min(100%, max(200px, calc(100dvh - 485px)));
@@ -1774,5 +1762,168 @@ button {
     height: max(260px, calc(100dvh - 486px));
     min-height: 0;
     padding: 0;
+  }
+}
+
+/* Scanning instructions. */
+.face-diagram {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+}
+
+.face-diagram [class=''],
+.face-diagram path:not([class]):not([fill]) {
+  fill: #3a4150;
+}
+
+.face-diagram [class^='sticker-'] {
+  fill: var(--sticker);
+}
+
+.scan-diagram {
+  display: grid;
+  place-items: center;
+  height: 190px;
+}
+
+.scan-hold {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.color-name {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.color-name i {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 5px;
+  border-radius: 4px;
+  vertical-align: -0.1em;
+  background: var(--sticker);
+}
+
+.scan-links {
+  display: flex;
+  gap: 16px;
+}
+
+.onboarding-panel {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.onboarding-art.tone-plain {
+  flex: none;
+  height: 150px;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.onboarding-art .face-diagram {
+  width: auto;
+  height: 126px;
+  stroke-width: 0;
+}
+
+.onboarding-body ol {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.guide-middle {
+  position: relative;
+}
+
+.guide-middle::after {
+  content: '';
+  position: absolute;
+  inset: 29%;
+  border: 3px solid #ff2e88;
+  border-radius: 10px;
+}
+
+.guide-examples {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.guide-example {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.guide-example.is-good {
+  color: var(--green);
+}
+
+.guide-example.is-bad {
+  color: #ff8a9c;
+}
+
+.guide-frame {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  overflow: hidden;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+}
+
+.onboarding-art .guide-frame .face-diagram {
+  width: 62px;
+  height: 62px;
+}
+
+.guide-twisted {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  scale: 0.8;
+}
+
+.guide-twisted .face-diagram:first-child {
+  position: absolute;
+  clip-path: inset(34% 0 0 0);
+}
+
+.guide-twisted .face-diagram:last-child {
+  position: absolute;
+  clip-path: inset(0 0 66% 0);
+  transform: translate(9px, -3px) rotate(14deg);
+}
+
+.guide-finger {
+  position: relative;
+}
+
+.guide-finger::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  bottom: 10px;
+  width: 46px;
+  height: 20px;
+  border-radius: 12px;
+  background: #d9a07e;
+  rotate: 14deg;
+}
+
+@media (max-width: 959px) {
+  .phase-scan .scan-diagram {
+    height: 92px;
   }
 }
