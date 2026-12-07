@@ -215,9 +215,10 @@ describe('finger tricks', () => {
     expect(play([...hold(), pair({ ringShift: 0.5, middleShift: 0.25 })]).tricks).toEqual(['D']);
   });
 
-  it('fingers sweeping together turn nothing: it is not clear which row was meant', () => {
+  it('middle and ring sweeping together turn nothing; with the index sweeping too, it is the top row', () => {
     expect(play([...hold(), pair({}, { middleShift: -0.5, ringShift: -0.45 })]).tricks).toEqual([]);
-    expect(play([...hold(), pair({}, { indexShift: -0.5, middleShift: -0.5, ringShift: -0.5 })]).tricks).toEqual([]);
+    // A real index flick drags the middle finger about as far: the index row is the default.
+    expect(play([...hold(), pair({}, { indexShift: -0.5, middleShift: -0.5, ringShift: -0.5 })]).tricks).toEqual(['U']);
   });
 
   it('either index flicking up is M′, down is M', () => {
