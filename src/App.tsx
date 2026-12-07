@@ -5,13 +5,15 @@ import { LearnMode } from './features/learn/LearnMode';
 import { Onboarding } from './features/onboarding/Onboarding';
 import { useOnboarding } from './features/onboarding/onboardingStore';
 import { PlayMode } from './features/play/PlayMode';
-import { BookIcon, CubeIcon, HelpIcon } from './ui/icons';
+import { ScanMode } from './features/scan/ScanMode';
+import { BookIcon, CubeIcon, HelpIcon, ScanIcon } from './ui/icons';
 
-type Mode = 'play' | 'learn';
+type Mode = 'play' | 'learn' | 'scan';
 
 const MODES: { id: Mode; label: string; icon: () => React.JSX.Element }[] = [
   { id: 'play', label: 'Play', icon: CubeIcon },
   { id: 'learn', label: 'Learn', icon: BookIcon },
+  { id: 'scan', label: 'Scan', icon: ScanIcon },
 ];
 
 function ModeTabs({ mode, onChange, className }: { mode: Mode; onChange: (m: Mode) => void; className: string }) {
@@ -55,7 +57,9 @@ export function App() {
           </button>
         </div>
       </header>
-      <main className="main">{mode === 'play' ? <PlayMode /> : <LearnMode />}</main>
+      <main className="main">
+        {mode === 'play' ? <PlayMode /> : mode === 'learn' ? <LearnMode /> : <ScanMode onPlay={() => setMode('play')} />}
+      </main>
       <ModeTabs mode={mode} onChange={setMode} className="tabs tabs-bottom" />
       <Onboarding onTryHands={tryHands} />
     </div>

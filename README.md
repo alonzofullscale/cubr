@@ -7,11 +7,13 @@ Play it: https://alonzofullscale.github.io/cubr/
 - **Play:** scramble, turn by dragging stickers, buttons or keys, undo, timer, move count, best and recent times.
 - **Learn:** ten beginner's-method lessons. Each one sets up a case, plays the algorithm one move at a
   time, then lets you try it yourself.
+- **Scan:** show your real cube's six faces to the camera (or enter the colors by hand), fix any
+  misread sticker, then follow the solution one move at a time, in notation and in words.
 
 Design: [v1](docs/2026-12-06-rubiks-cube-design.md) ·
 [plan](docs/2026-12-06-rubiks-cube-plan.md) ·
 [hand gestures](docs/2026-12-06-hand-gestures-design.md) ·
-[cube scan (parked)](docs/2026-12-06-cube-scan-design.md)
+[cube scan](docs/2026-12-06-cube-scan-design.md)
 
 ```bash
 npm install
@@ -45,13 +47,25 @@ src/
   core/       pure cube engine: state, moves, notation, seeded scramble (no React, no three.js)
   store/      createCubeStore(): state, animation queue, {move, t} recording, dispatchMove
   scene/      <Cube state>, <Cubie>, drag + keyboard input, <Stage> canvas
-  features/   play/, learn/ and gestures/, each with its own components, hooks and store
+  features/   play/, learn/, gestures/ and scan/, each with its own components, hooks and store
   lib/        Storage interface (localStorage today), time formatting
   ui/         buttons, icons, move strip, theme
 ```
 
 Every turn, whatever its source, goes through one `dispatchMove`, which queues the animation and appends
 `{move, t}` to the recording. `<Cube>` renders any state and takes `children` for overlays.
+
+## Scan
+
+- `core/facelets.ts` reads and writes the standard 54-letter facelet string (URFDLB) and says what
+  is wrong with an impossible cube (wrong counts, a piece that does not exist, a flipped edge, a
+  twisted corner, two swapped pieces), naming the stickers to check.
+- `features/scan/`: the camera reads the middle of each of the nine cells ten times a second and
+  captures once the expected face is held still. Colors are matched in Lab against your own six
+  centers, nine stickers per color, so lighting affects the references as much as the stickers.
+- The solver is [min2phase.js](https://www.npmjs.com/package/min2phase.js) (Kociemba two-phase,
+  MIT), run in a Web Worker: usually 18 to 21 moves. Nothing leaves the device.
+- Not built yet: the live mirror (turn the real cube, the app follows); see the design doc.
 
 ## Adding a lesson
 

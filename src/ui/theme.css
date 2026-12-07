@@ -947,7 +947,7 @@ button {
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
     background: rgba(15, 17, 21, 0.94);
     border-top: 1px solid var(--line);
@@ -1335,5 +1335,368 @@ button {
   .hand-chip {
     top: 10px;
     right: 10px;
+  }
+}
+
+/* ---------- Scan ---------- */
+
+.sticker-U { --sticker: #ffd500; }
+.sticker-D { --sticker: #f4f6fa; }
+.sticker-F { --sticker: #16a34a; }
+.sticker-B { --sticker: #2563eb; }
+.sticker-R { --sticker: #ff7a1a; }
+.sticker-L { --sticker: #dc2640; }
+
+.mode-scan {
+  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'left cube';
+}
+
+.scan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scan-title {
+  font: 700 20px/1.25 var(--font-head);
+}
+
+.scan-tips {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.scan-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.link-btn {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--text);
+}
+
+.scan-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scan-step-head .card-title {
+  margin: 0;
+}
+
+.scan-progress {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-pip {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--sticker);
+  opacity: 0.35;
+  color: #0f1115;
+  cursor: pointer;
+}
+
+.scan-pip svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+
+.scan-pip.is-done,
+.scan-pip.is-current {
+  opacity: 1;
+}
+
+.scan-pip.is-current {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.scan-preview {
+  position: relative;
+  height: 150px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 45%, #1b1f28 0%, var(--bg) 75%);
+}
+
+.scan-hold {
+  font-weight: 500;
+}
+
+/* The scan view: the camera's middle square, a 3x3 guide and what it reads. */
+.scan-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.scan-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.scan-view {
+  position: relative;
+  width: min(100%, 62vh, 560px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #000;
+}
+
+/* The video only feeds the canvas; it must stay in the page for frames to arrive. */
+.scan-video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scan-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scan-guide {
+  --progress: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  border-radius: 14px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s;
+}
+
+.scan-guide.hint-steady {
+  border-color: var(--accent);
+}
+.scan-guide.hint-wrong-face {
+  border-color: #f5b83d;
+}
+.scan-guide.hint-captured {
+  border-color: var(--green);
+}
+
+/* Fills while the face is held still; captured when full. */
+.scan-guide::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -14px;
+  width: calc(var(--progress) * 100%);
+  height: 5px;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 0.1s linear;
+}
+
+.scan-cell {
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.scan-dot {
+  width: 22%;
+  aspect-ratio: 1;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.scan-status {
+  min-height: 3em;
+  text-align: center;
+  font-weight: 500;
+}
+
+.scan-status.hint-wrong-face {
+  color: #f5b83d;
+}
+.scan-status.hint-captured {
+  color: var(--green);
+}
+
+.scan-camera-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.scan-camera.is-error {
+  max-width: 420px;
+  text-align: center;
+}
+
+/* The unfolded cube for checking colors. */
+.net-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.net {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(3, auto);
+  gap: 6px;
+  width: min(100%, 560px);
+}
+
+.net-face {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #0a0c10;
+}
+
+.net-sticker {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--sticker);
+  cursor: pointer;
+}
+
+.net-sticker.is-center {
+  cursor: default;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.net-sticker.is-unsure {
+  outline: 2px dashed #fff;
+  outline-offset: -5px;
+}
+
+.net-sticker.is-flagged {
+  box-shadow: 0 0 0 2px #ff4d6a;
+}
+
+.net-sticker.is-picked {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+  transform: scale(1.08);
+}
+
+.net-palette {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  align-items: center;
+}
+
+.swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--sticker);
+  cursor: pointer;
+}
+
+.swatch.is-on {
+  border-color: var(--text);
+}
+
+.scan-errors {
+  margin: 0;
+  padding-left: 18px;
+  color: #ff8a9c;
+  display: grid;
+  gap: 6px;
+}
+
+/* Solving, one move at a time. */
+.solve-move {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.solve-notation {
+  min-width: 2.2em;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.solve-words {
+  font-weight: 500;
+}
+
+.solve-controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 959px) {
+  .mode-scan .scan-card {
+    order: 1;
+  }
+
+  .mode-scan .area-cube {
+    order: 2;
+  }
+
+  /* The camera and the net size themselves; the 3D cube keeps the usual height. */
+  .mode-scan.phase-scan .area-cube,
+  .mode-scan.phase-review .area-cube {
+    height: auto;
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .scan-view {
+    width: 100%;
+  }
+
+  .scan-preview {
+    height: 120px;
   }
 }

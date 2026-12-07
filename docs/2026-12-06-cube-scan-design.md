@@ -1,6 +1,6 @@
 # Cube Scan and Live Mirror — Design
 
-Date: 2026-12-06 · Status: draft for approval · Builds on [the v1 design](2026-12-06-rubiks-cube-design.md)
+Date: 2026-12-06 · Status: part 1 (guided scan) built 2026-12-07, with a solver; part 2 (live mirror) not started · Builds on [the v1 design](2026-12-06-rubiks-cube-design.md)
 
 ## Intent
 

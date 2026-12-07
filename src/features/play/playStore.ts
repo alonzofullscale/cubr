@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applyMoves, solvedState } from '../../core/cube';
+import { applyMoves, solvedState, type CubeState } from '../../core/cube';
 import { format } from '../../core/notation';
 import { mulberry32, scramble } from '../../core/scramble';
 import { storage, type SolveTime } from '../../lib/storage';
@@ -19,6 +19,8 @@ interface PlayState {
   times: SolveTime[];
   newScramble: () => void;
   reset: () => void;
+  /** Play from a given cube (a scanned one), ready to time like after a scramble. */
+  startFrom: (state: CubeState, label: string) => void;
   start: (t: number) => void;
   finish: (endT: number, moves: number) => void;
   loadTimes: () => Promise<void>;
@@ -43,6 +45,12 @@ export const usePlayStore = create<PlayState>()((set, get) => ({
     // Stop the clock first: loading a solved cube mid-solve must not count as finishing it.
     set({ status: 'idle', scramble: '', startT: null, endT: null });
     playCube.getState().load(solvedState());
+  },
+
+  startFrom: (state, label) => {
+    set({ status: 'idle', scramble: '', startT: null, endT: null });
+    playCube.getState().load(state);
+    set({ status: 'ready', scramble: label });
   },
 
   start: (t) => set({ status: 'running', startT: t }),
