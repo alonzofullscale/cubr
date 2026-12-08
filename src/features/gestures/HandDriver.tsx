@@ -17,6 +17,13 @@ interface Controls {
 const HAND_THRESHOLD = 24;
 const HAND_SNAP_RADIUS = 60;
 const HAND_REPEAT_DISTANCE = 70;
+/**
+ * Camera frames arrive only 10 to 30 times a second (fewer in a dark room or on a slow
+ * device), so a grabbing hand's movement is spread evenly over the time until the next
+ * frame instead of applied at once, which made the cube step. Easing it out instead still
+ * surged once per frame. The frame time comes from the measured rate, floored at this.
+ */
+const MIN_GLIDE_FPS = 5;
 
 const ORIGIN = new Vector3();
 const HANDS: HandId[] = ['left', 'right'];
@@ -51,6 +58,8 @@ export function HandDriver() {
 
   /** Calms a grabbing hand before it turns the view; fresh for each grab. */
   const calm = useMemo(() => createOrbitFilter(), []);
+  /** View movement (pixels) the hand has asked for but that has not glided in yet, and seconds left to glide it. */
+  const glide = useRef({ x: 0, y: 0, left: 0 });
 
   const drags = useMemo(() => {
     const turn = (): DragController =>
@@ -74,19 +83,22 @@ export function HandDriver() {
         onMove: () => {},
         onOrbit: (dx, dy) => {
           const [x, y] = calm.step(dx, dy);
-          if (x || y) orbit(camera, controls, x, y, sizeRef.current.height);
+          glide.current.x += x;
+          glide.current.y += y;
+          glide.current.left = 1 / Math.max(handInput.fps, MIN_GLIDE_FPS);
         },
       }),
     };
   }, [camera, controls, cubiesRef, calm]);
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const events = handInput.events.splice(0);
     const tricks = handInput.tricks.splice(0);
     if (!onMoveRef.current) {
       drags.left.up();
       drags.right.up();
       drags.rotate.up();
+      glide.current = { x: 0, y: 0, left: 0 };
       handInput.overCube = { left: false, right: false };
       return;
     }
@@ -97,6 +109,16 @@ export function HandDriver() {
       if (e.type === 'up') drag.up();
       else if (e.type === 'down') drag.down(e.at.x * width, e.at.y * height);
       else drag.move(e.at.x * width, e.at.y * height);
+    }
+
+    const g = glide.current;
+    if (g.x || g.y) {
+      // This frame's even share of what is left; the last share takes all of it.
+      const k = g.left > dt ? dt / g.left : 1;
+      orbit(camera, controls, g.x * k, g.y * k, height);
+      g.x -= g.x * k;
+      g.y -= g.y * k;
+      g.left -= dt;
     }
 
     // Air cube: each trick turns whatever face is on that side of the screen.

@@ -59,8 +59,10 @@ export interface HandTrick {
 /** A flick must point this much more one way than the other to count (sideways U or up/down M). */
 const FLICK_DOMINANCE = 1.2;
 /**
- * Fingers drag their neighbours along (the ring finger hardly moves alone), so the flicking
- * finger must sweep this much further than any other finger of that hand.
+ * Fingers drag their neighbours along (the ring finger hardly moves alone), so a middle or
+ * ring flick must sweep this much further than any other finger of that hand. Otherwise the
+ * flick is the index's: a real index flick drags the middle finger nearly as far, sometimes
+ * further, and holding the index to this margin made top-row turns unreliable.
  */
 export const FINGER_DOMINANCE = 1.4;
 
@@ -302,6 +304,7 @@ export function stepAir(
       const lift = (f: Finger) => now.tips[f].y - first.tips[f].y;
       // The finger that swept furthest toward the other hand, and how far the next one did.
       const [lead, next] = [...FINGERS].sort((a, b) => across(b) - across(a));
+      const row: Finger = lead !== 'index' && across(lead) > FINGER_DOMINANCE * Math.max(0, across(next)) ? lead : 'index';
       flick[side] = Math.max(across(lead), Math.abs(lift('index')));
       // A wrist rolling back to rest sweeps the fingertips too: only a still wrist flicks.
       const wristStill = tr.trail.every((p) => Math.abs(p.roll) <= ROLL_REARM);
@@ -310,12 +313,8 @@ export function stepAir(
       const up = lift('index');
       if (Math.abs(up) > FLICK_DISTANCE && Math.abs(up) > FLICK_DOMINANCE * Math.abs(across('index'))) {
         trick = up > 0 ? "M'" : 'M';
-      } else if (
-        across(lead) > FLICK_DISTANCE &&
-        across(lead) > FLICK_DOMINANCE * Math.abs(lift(lead)) &&
-        across(lead) > FINGER_DOMINANCE * Math.max(0, across(next))
-      ) {
-        trick = FINGER_TRICKS[side][lead];
+      } else if (across(row) > FLICK_DISTANCE && across(row) > FLICK_DOMINANCE * Math.abs(lift(row))) {
+        trick = FINGER_TRICKS[side][row];
       }
       if (trick && ready) {
         tricks.push({ trick, hand: side });
